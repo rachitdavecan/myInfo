@@ -95,6 +95,14 @@ You carry a **pistol + 2 main weapons**, like PUBG. Walk over a gun to pick it u
 
 **Scopes:** pick up **2x / 3x / 6x** scopes (green, orange and red rings). They're shared by all your guns, within each gun's limit. **SCOPE** (right click) aims. With 2x or more you look through a real scope. The **1x/2x/3x/6x** button (**Z** on PC) switches which scope you use.
 
+### Aiming
+- Bullets go where the crosshair points. The **first shot after a short pause is almost perfectly accurate**, and spread gets tighter when you aim (SCOPE) and tighter again through 2x/3x/6x scopes.
+- **Recoil recovers:** the crosshair kicks up, then settles back. Fire in short bursts at long range.
+- **Aim assist** (on by default; Settings → MORE → Aim assist):
+  - Bullets that pass just beside an enemy still hit.
+  - On phones, the crosshair slows down over an enemy and gently follows them while you aim or shoot.
+  - It's strongest on Easy and lightest on Hard.
+
 ### Pickups
 | Pickup | Effect |
 |---|---|

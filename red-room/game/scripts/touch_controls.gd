@@ -41,6 +41,7 @@ var selected := ""
 var block_rect := Rect2()          # settings panel area (ignored in edit mode)
 
 var _look_delta := Vector2.ZERO
+var assist_slow := 1.0             # aim assist: slower look while on an enemy
 var _stick_id := -1
 var _stick_origin := Vector2.ZERO
 var _stick_vec := Vector2.ZERO
@@ -107,7 +108,7 @@ func set_selected_scale(sc: float) -> void:
 # ---------------------------------------------------------------- look
 
 func consume_look() -> Vector2:
-	var sens: float = 0.0045 * float(Game.touch_cfg.get("look_sens", 1.0))
+	var sens: float = 0.0045 * float(Game.touch_cfg.get("look_sens", 1.0)) * assist_slow
 	if Input.is_action_pressed("aim"):
 		sens *= float(Game.touch_cfg.get("scope_sens", 0.55))
 		if hud and hud.player and hud.player.is_scoped():

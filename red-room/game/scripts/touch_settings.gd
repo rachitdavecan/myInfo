@@ -52,6 +52,7 @@ func _ready() -> void:
 	_slider(mv, 0.2, 1.2, Game.touch_cfg.scope_sens, func(x): Game.touch_cfg.scope_sens = x, 420)
 	_lbl(mv, "All buttons size", 16)
 	_slider(mv, 0.7, 1.5, Game.touch_cfg.size, func(x): Game.touch_cfg.size = x, 420)
+	_check(mv, "Aim assist", "aim_assist")
 	_check(mv, "Left FIRE button", "left_fire")
 	_check(mv, "Tap to scope (off = hold)", "scope_tap")
 	_check(mv, "Fixed joystick (off = floating)", "fixed_stick")

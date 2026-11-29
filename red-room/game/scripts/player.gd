@@ -26,22 +26,22 @@ const EYE_HEIGHT := 1.55
 ## max_scope = highest scope it accepts, base_scope = built-in zoom.
 const WEAPONS := [
 	{"name": "Pistol", "scene": "res://assets/models/pistol.glb", "damage": 20, "rate": 0.26,
-	 "mag": 12, "reserve": -1, "spread": 0.012, "scoped_spread": 0.006, "pellets": 1, "reload": 1.0,
+	 "mag": 12, "reserve": -1, "spread": 0.007, "scoped_spread": 0.003, "pellets": 1, "reload": 1.0,
 	 "range": 120.0, "auto": false, "max_scope": 2, "base_scope": 1, "sound": "pistol", "kick": 0.02},
 	{"name": "Rifle", "scene": "res://assets/models/rifle.glb", "damage": 13, "rate": 0.095,
-	 "mag": 30, "reserve": 120, "spread": 0.022, "scoped_spread": 0.005, "pellets": 1, "reload": 1.6,
+	 "mag": 30, "reserve": 120, "spread": 0.011, "scoped_spread": 0.0025, "pellets": 1, "reload": 1.6,
 	 "range": 170.0, "auto": true, "max_scope": 6, "base_scope": 1, "sound": "rifle", "kick": 0.014},
 	{"name": "Shotgun", "scene": "res://assets/models/shotgun.glb", "damage": 11, "rate": 0.85,
-	 "mag": 6, "reserve": 18, "spread": 0.085, "scoped_spread": 0.06, "pellets": 9, "reload": 2.0,
+	 "mag": 6, "reserve": 18, "spread": 0.075, "scoped_spread": 0.06, "pellets": 9, "reload": 2.0,
 	 "range": 45.0, "auto": false, "max_scope": 2, "base_scope": 1, "sound": "shotgun", "kick": 0.045},
 	{"name": "SMG", "scene": "res://assets/models/smg.glb", "damage": 10, "rate": 0.07,
-	 "mag": 35, "reserve": 140, "spread": 0.03, "scoped_spread": 0.012, "pellets": 1, "reload": 1.4,
+	 "mag": 35, "reserve": 140, "spread": 0.016, "scoped_spread": 0.008, "pellets": 1, "reload": 1.4,
 	 "range": 90.0, "auto": true, "max_scope": 3, "base_scope": 1, "sound": "smg", "kick": 0.009},
 	{"name": "Sniper", "scene": "res://assets/models/sniper.glb", "damage": 90, "rate": 1.3,
-	 "mag": 5, "reserve": 20, "spread": 0.07, "scoped_spread": 0.0012, "pellets": 1, "reload": 2.4,
+	 "mag": 5, "reserve": 20, "spread": 0.05, "scoped_spread": 0.0008, "pellets": 1, "reload": 2.4,
 	 "range": 320.0, "auto": false, "max_scope": 6, "base_scope": 3, "sound": "sniper", "kick": 0.06},
 	{"name": "LMG", "scene": "res://assets/models/lmg.glb", "damage": 12, "rate": 0.085,
-	 "mag": 75, "reserve": 150, "spread": 0.035, "scoped_spread": 0.011, "pellets": 1, "reload": 3.2,
+	 "mag": 75, "reserve": 150, "spread": 0.018, "scoped_spread": 0.007, "pellets": 1, "reload": 3.2,
 	 "range": 160.0, "auto": true, "max_scope": 3, "base_scope": 1, "sound": "rifle", "kick": 0.012},
 ]
 const WEAPON_IDS := {"pistol": 0, "rifle": 1, "shotgun": 2, "smg": 3, "sniper": 4, "lmg": 5}
@@ -49,6 +49,8 @@ const SCOPE_FOV := {1: 55.0, 2: 38.0, 3: 26.0, 6: 13.0}
 const REGEN_DELAY := 5.0
 const REGEN_RATE := 4.0
 const MAX_ARMOR := 100
+## aim assist cone (radians) by difficulty: easy, normal, hard
+const ASSIST_ANGLE := [0.045, 0.03, 0.018]
 
 # --- replicated (see player.tscn synchronizer) ---
 var display_name := "Player"
@@ -87,6 +89,10 @@ var reload_t := 0.0
 var respawn_t := 0.0
 var protect_t := 0.0
 var killer_name := ""
+var shots_fired := 0
+var _recoil := 0.0
+var _last_shot_ms := 0
+var shots_hit := 0
 var brain = null
 
 # --- nodes ---
@@ -501,19 +507,30 @@ func _shoot(w: Dictionary) -> void:
 		spread = w.scoped_spread
 	elif is_aiming():
 		spread = w.spread * 0.5
-	elif is_bot and w.name == "Sniper":
-		spread = w.spread * 0.4
+	if is_bot:
+		spread *= 0.8 if w.name == "Sniper" else 2.0  # bots' misses come from their shaky aim
 	if not is_on_floor():
 		spread *= 1.3
+	# first shot after a short pause is (almost) dead accurate
+	var now := Time.get_ticks_msec()
+	if w.pellets == 1 and not is_bot and now - _last_shot_ms > 350:
+		spread *= 0.25
+	_last_shot_ms = now
+	var assist: bool = is_local_human() and Game.touch_cfg.get("aim_assist", true)
 	var hit_any := false
+	shots_fired += 1
 	for _p in w.pellets:
-		var dir := (aim + Vector3(randf_range(-spread, spread), randf_range(-spread, spread),
-			randf_range(-spread, spread))).normalized()
+		var dir := _spread_dir(aim, spread)
 		var to: Vector3 = origin + dir * w.range
 		var q := PhysicsRayQueryParameters3D.create(origin, to, 1 | 2, [get_rid()])
 		var res := space.intersect_ray(q)
 		var end := to
 		var hit_player := false
+		# aim assist: a bullet that passes just beside an enemy still hits
+		if assist and not (res and res.collider.has_method("apply_damage")):
+			var mag_t := _assist_target(origin, dir, w.range, 1.0 if w.pellets == 1 else 0.35, res.position.distance_to(origin) if res else w.range)
+			if mag_t:
+				res = {"position": mag_t.point, "collider": mag_t.node}
 		if res:
 			end = res.position
 			var c = res.collider
@@ -527,12 +544,73 @@ func _shoot(w: Dictionary) -> void:
 				hit_player = true
 				hit_any = true
 		world.show_shot.rpc(muzzle, end, weapon_index if _p == 0 else -1, hit_player)
+	if hit_any:
+		shots_hit += 1
 	if hit_any and hud:
 		hud.show_hitmarker()
 	if is_local_human():
-		var kick: float = w.kick * (0.45 if is_scoped() else 1.0)
+		var kick: float = w.kick * (0.45 if is_scoped() else 1.0) * (0.65 if Game.touch_mode else 1.0)
 		aim_pitch = clamp(aim_pitch + kick, -1.35, 1.25)
+		_recoil += kick
 		yaw += randf_range(-0.2, 0.2) * kick
+
+
+## Random direction inside a cone of `s` radians around `aim` (even spread).
+func _spread_dir(aim: Vector3, s: float) -> Vector3:
+	if s <= 0.0:
+		return aim
+	var right := aim.cross(Vector3.UP)
+	if right.length() < 0.01:
+		right = Vector3.RIGHT
+	right = right.normalized()
+	var up := right.cross(aim).normalized()
+	var r := s * sqrt(randf())
+	var th := randf() * TAU
+	return (aim + right * cos(th) * r + up * sin(th) * r).normalized()
+
+
+## Closest visible enemy body point within the aim-assist cone of `dir`.
+func _assist_target(origin: Vector3, dir: Vector3, max_range: float, strength: float, wall_dist: float) -> Dictionary:
+	var cone: float = ASSIST_ANGLE[clamp(Game.bot_difficulty, 0, 2)] * strength * (1.0 if Game.touch_mode else 0.6)
+	var best := {}
+	var best_ang := cone
+	var space := get_world_3d().direct_space_state
+	for o in world.players.get_children():
+		if o == self or o.dead or o.protected:
+			continue
+		for h in [1.15, 1.7, 0.6]:
+			var pt: Vector3 = o.global_position + Vector3(0, h, 0)
+			var v := pt - origin
+			var d := v.length()
+			if d > max_range or d > wall_dist + 1.0 or d < 0.5:
+				continue
+			var ang := dir.angle_to(v)
+			if ang < best_ang:
+				var q := PhysicsRayQueryParameters3D.create(origin, pt, 1)
+				if space.intersect_ray(q).is_empty():
+					best_ang = ang
+					best = {"node": o, "point": pt}
+	return best
+
+
+## Phones: the crosshair slows down and gently follows an enemy you're aiming at.
+func _aim_magnet(delta: float) -> void:
+	if not Game.touch_mode or not Game.touch_cfg.get("aim_assist", true) or dead or hud.is_paused():
+		if hud.touch:
+			hud.touch.assist_slow = 1.0
+		return
+	var cam_pos := camera.global_position
+	var dir := -camera.global_transform.basis.z
+	var t := _assist_target(cam_pos, dir, 120.0, 3.5, 999.0)
+	if hud.touch:
+		hud.touch.assist_slow = 0.6 if t else 1.0
+	if t and (Input.is_action_pressed("fire") or Input.is_action_pressed("aim")):
+		var v: Vector3 = t.point - cam_pos
+		var want_yaw := atan2(-v.x, -v.z)
+		var want_pitch := atan2(v.y, Vector2(v.x, v.z).length())
+		var rate: float = [1.2, 0.8, 0.45][clamp(Game.bot_difficulty, 0, 2)] * delta
+		yaw += clamp(wrapf(want_yaw - yaw, -PI, PI), -rate, rate)
+		aim_pitch += clamp(want_pitch - aim_pitch, -rate, rate)
 
 
 func _throw_grenade() -> void:
@@ -797,6 +875,12 @@ func _process(delta: float) -> void:
 			aim_pitch = clamp(aim_pitch - look.y, -1.35, 1.25)
 		if Input.is_action_just_pressed("shoulder") and not hud.is_paused():
 			shoulder = -shoulder
+		# recoil recovers: the crosshair settles back where you were aiming
+		if _recoil > 0.0:
+			var rec: float = min(_recoil, (0.08 + _recoil * 7.0) * delta)
+			aim_pitch -= rec
+			_recoil -= rec
+		_aim_magnet(delta)
 		_update_camera(delta)
 
 	model.visible = not dead and not _hide_self

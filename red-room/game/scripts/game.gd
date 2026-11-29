@@ -62,6 +62,7 @@ const TOUCH_DEFAULTS := {
 	"scope_tap": true,
 	"fixed_stick": true,
 	"auto_shoulder": true,
+	"aim_assist": true,
 	"layout": {},
 }
 var touch_cfg := {}          # on-screen controls (phones / tablets)
@@ -92,6 +93,8 @@ func _ready() -> void:
 		call_deferred("start_solo")
 	elif autotest != "":
 		call_deferred("_run_autotest")
+	elif "--aimtest" in args:
+		call_deferred("_aim_test")
 	elif shots_dir != "" and "--camtest" in args:
 		call_deferred("_cam_test")
 	elif shots_dir != "":
@@ -102,6 +105,79 @@ func _shot(file: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(shots_dir.path_join(file))
 	print("SHOT ", file)
+
+
+## Measures hit rate: still target (aim once), still target (tracked),
+## moving bot (tracked with 0.12 s human-like delay).
+func _aim_test() -> void:
+	bot_count = 1
+	autotest = "aim"
+	start_solo()
+	await get_tree().create_timer(2.0).timeout
+	var world := get_tree().get_first_node_in_group("world")
+	var p = world.players.get_node("1")
+	var bot = world.players.get_node("Bot0")
+	for scenario in ["still_aim_once", "still_tracked", "moving_tracked"]:
+		for dist in [12.0, 25.0, 40.0]:
+			# find a spot with a clear line of sight over `dist` metres
+			var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+			var start := Vector3.ZERO
+			var dirv := Vector3.FORWARD
+			for tries in 400:
+				start = Vector3(randf_range(-35, 35), 0.2, randf_range(-22, 22))
+				dirv = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+				var endp: Vector3 = start + dirv * dist
+				if abs(endp.x) > 38 or abs(endp.z) > 23:
+					continue
+				var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(start + Vector3(0, 3, 0), start + Vector3(0, -1, 0), 1))
+				var down2 := space.intersect_ray(PhysicsRayQueryParameters3D.create(endp + Vector3(0, 3, 0), endp + Vector3(0, -1, 0), 1))
+				if down.is_empty() or down2.is_empty() or down.position.y > 0.3 or down2.position.y > 0.3:
+					continue
+				var clear := true
+				for h in [0.8, 1.5]:
+					if not space.intersect_ray(PhysicsRayQueryParameters3D.create(start + Vector3(0, h, 0) - dirv * 4.0, endp + Vector3(0, h, 0), 1)).is_empty():
+						clear = false
+				if clear:
+					break
+			p.position = start
+			p.velocity = Vector3.ZERO
+			p.protect_t = 0.0
+			p.health = 100
+			p._reset_loadout()
+			p.reserve[1] = 999
+			bot.set_physics_process(scenario.begins_with("moving"))
+			bot.protect_t = 0.0
+			bot.protected = false
+			bot.position = p.position + dirv * dist
+			bot.velocity = Vector3.ZERO
+			await get_tree().create_timer(0.3).timeout
+			p.shots_fired = 0
+			p.shots_hit = 0
+			var lag: Array = []
+			var t := 0.0
+			var tracked := false
+			Input.action_press("fire")
+			while t < 3.0:
+				await get_tree().physics_frame
+				t += 1.0 / 60.0
+				bot.health = 100000
+				bot.dead = false
+				if scenario == "moving_tracked" and bot.position.distance_to(p.position) > dist + 8:
+					bot.position = p.position + (bot.position - p.position).normalized() * dist
+				lag.append(bot.global_position + Vector3(0, 1.2, 0))
+				var target: Vector3 = lag[max(0, lag.size() - (8 if scenario == "moving_tracked" else 1))]
+				if scenario != "still_aim_once" or not tracked:
+					var cam: Vector3 = p.camera.global_position if p.camera else p.get_eye()
+					var d: Vector3 = target - cam
+					p.yaw = atan2(-d.x, -d.z)
+					p.aim_pitch = atan2(d.y, Vector2(d.x, d.z).length())
+					tracked = true
+				if p.mag[p.weapon_index] == 0:
+					p.mag[p.weapon_index] = 30
+			Input.action_release("fire")
+			print("AIMTEST %s %dm: hit %d / %d shots = %d%%" % [scenario, dist, p.shots_hit, p.shots_fired,
+				100 * p.shots_hit / max(1, p.shots_fired)])
+	get_tree().quit()
 
 
 func _cam_test() -> void:
