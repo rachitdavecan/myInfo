@@ -6,6 +6,7 @@ const RED := Color(0.86, 0.16, 0.12)
 const CREAM := Color(1.0, 0.94, 0.85)
 
 var player = null
+var touch = null       # on-screen controls (phones)
 var _paused := false
 var _scores := {}
 var _time := 0.0
@@ -139,6 +140,24 @@ func _ready() -> void:
 	end_label = _label(end_panel, "", 26)
 	end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	end_panel.visible = false
+
+	if Game.touch_mode:
+		# move the info panels to the top-left, out of the thumbs' way
+		bl.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
+		bl.grow_vertical = Control.GROW_DIRECTION_END
+		bl.position = Vector2(16, 16)
+		br.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
+		br.grow_vertical = Control.GROW_DIRECTION_END
+		br.grow_horizontal = Control.GROW_DIRECTION_END
+		br.position = Vector2(16, 150)
+		v2.alignment = BoxContainer.ALIGNMENT_BEGIN
+		for l in [weapon_label, ammo_label, grenade_label]:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		ammo_label.add_theme_font_size_override("font_size", 26)
+		touch = load("res://scripts/touch_controls.gd").new()
+		touch.hud = self
+		root.add_child(touch)
+		root.move_child(touch, 2)
 
 
 # ---------------------------------------------------------------- builders
@@ -314,24 +333,39 @@ func hide_match_end() -> void:
 func _resume() -> void:
 	_paused = false
 	pause_panel.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not Game.touch_mode:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func toggle_pause() -> void:
+	if _paused:
+		_resume()
+		return
+	_paused = true
+	pause_panel.visible = true
+	if touch:
+		touch.release_all()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var ip_l := pause_panel.find_child("IpLabel", true, false) as Label
+	if Game.mode == Game.Mode.HOST:
+		ip_l.text = "Hosting. Friends join with: %s" % ", ".join(Game.local_ipv4_addresses())
+	elif Game.mode == Game.Mode.JOIN:
+		ip_l.text = "Connected to %s" % Game.join_address
+	else:
+		ip_l.text = "Solo match vs bots"
+
+
+func _notification(what: int) -> void:
+	# phone: pause when the app goes to the background / back button pressed
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Game.touch_mode and not _paused:
+		toggle_pause()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		toggle_pause()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		if _paused:
-			_resume()
-		else:
-			_paused = true
-			pause_panel.visible = true
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			var ip_l := pause_panel.find_child("IpLabel", true, false) as Label
-			if Game.mode == Game.Mode.HOST:
-				ip_l.text = "Hosting. Friends join with: %s" % ", ".join(Game.local_ipv4_addresses())
-			elif Game.mode == Game.Mode.JOIN:
-				ip_l.text = "Connected to %s" % Game.join_address
-			else:
-				ip_l.text = "Solo match vs bots"
+		toggle_pause()
 		get_viewport().set_input_as_handled()
 
 

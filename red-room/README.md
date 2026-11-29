@@ -10,6 +10,26 @@ A low-poly, cartoon-style **3D jetpack arena shooter**. You fight in a small mul
 
 ---
 
+## Ready-made builds
+
+| File | Runs on | How to use it |
+|---|---|---|
+| **`RedRoom.exe`** (about 98 MB) | Windows 10/11 PCs | Double-click it. It's a single file with nothing to install. If Windows shows "Windows protected your PC", click **More info → Run anyway** (this appears because the file isn't code-signed). |
+| **`RedRoom.apk`** (about 52 MB) | Android phones and tablets (Android 5+) | Copy it to the phone (WhatsApp to yourself, Google Drive or USB) and tap it. Allow **Install unknown apps** when Android asks. |
+
+iPhone isn't supported. Apple only allows apps built on a Mac with Xcode and a paid Apple developer account.
+
+PC and Android players **can play together** in the same match on the same Wi-Fi (see Multiplayer below).
+
+### Touch controls (phone)
+- **Left thumb:** a joystick appears wherever you touch. Push it all the way up to sprint.
+- **Right thumb:** drag anywhere to look around. You can also hold **FIRE** and drag to aim while shooting.
+- **JET:** tap to jump, hold to fly.
+- **NADE** throws a grenade, **R** reloads, **SWAP** changes weapon and **ZOOM** steadies your aim.
+- **II** (top) pauses and **TAB** shows the scores. The phone's back button also pauses.
+
+To rebuild these files yourself, see "Making your own .exe / .apk" below.
+
 ## How to play it on your PC (Windows)
 
 1. Download **Godot 4.4 or newer** (the standard version, not .NET) from <https://godotengine.org/download>. It's a single `.exe` that you just unzip and run, with no installer.
@@ -58,10 +78,19 @@ You can add bots to a hosted game with **Bots when hosting** on the menu. Up to 
 
 ---
 
-## Making your own .exe to share
+## Making your own .exe / .apk
+Export settings are already in `game/export_presets.cfg`.
+
+**Windows .exe**
 1. In Godot, go to **Editor → Manage Export Templates → Download and Install**.
-2. Go to **Project → Export → Add… → Windows Desktop → Export Project**.
-3. Send the resulting `.exe` (and the `.pck` file next to it) to your friends. They don't need Godot to play.
+2. Go to **Project → Export → Windows Desktop → Export Project**. It produces one `.exe` with the game embedded, so there's no separate `.pck` to send.
+
+**Android .apk**
+1. Install **Android Studio** (it includes the Android SDK) and **JDK 17**.
+2. In Godot, open **Editor → Editor Settings → Export → Android** and set the SDK path and Java path. Godot can create a debug keystore for you.
+3. Go to **Project → Export → Android → Export Project** and untick **Export With Debug** only if you've set a release keystore.
+
+The APK above was signed with a key that isn't stored in this repo. If you install your own build on a phone that has that version, **uninstall the old Red Room first**, because Android refuses an update signed with a different key.
 
 ---
 
@@ -114,7 +143,6 @@ red-room/
 ```
 
 ## Ideas for next steps
-- Touch controls and an **Android** build
 - More maps (rooftop, factory, space station)
 - Character skins and hats, and a sniper rifle
 - Team deathmatch and capture the flag

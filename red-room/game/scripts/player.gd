@@ -172,7 +172,7 @@ func _setup_camera() -> void:
 	camera.fov = 75.0
 	camera.current = true
 	spring.add_child(camera)
-	if Game.autotest == "":
+	if Game.autotest == "" and not Game.touch_mode:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -185,13 +185,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sens := Game.mouse_sensitivity * (0.55 if Input.is_action_pressed("aim") else 1.0)
 		yaw -= event.relative.x * sens
 		aim_pitch = clamp(aim_pitch - event.relative.y * sens, -1.35, 1.25)
-	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.touch_mode:
 		if not hud.is_paused():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _human_input() -> Dictionary:
-	var paused: bool = hud.is_paused() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
+	var paused: bool = hud.is_paused() or (Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.touch_mode)
 	if paused:
 		return _empty_input()
 	var mv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -543,6 +543,10 @@ func _process(delta: float) -> void:
 	collision_layer = 0 if dead else 2
 
 	if is_local_human():
+		if hud.touch and not hud.is_paused():
+			var look: Vector2 = hud.touch.consume_look()
+			yaw -= look.x
+			aim_pitch = clamp(aim_pitch - look.y, -1.35, 1.25)
 		cam_yaw_pivot.rotation.y = 0.0
 		spring.rotation.x = aim_pitch
 		var aiming := Input.is_action_pressed("aim") and not dead

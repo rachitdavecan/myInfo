@@ -96,7 +96,10 @@ func _build_ui() -> void:
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(_spacer(6))
 
-	var help := _label(v, "WASD move  -  Mouse aim  -  Left click shoot\nSpace jump / hold to JETPACK  -  Shift sprint\nRight click zoom  -  R reload  -  1 2 3 / wheel weapons\nG grenade  -  Tab scores  -  Esc menu", 13)
+	var help_text := "WASD move  -  Mouse aim  -  Left click shoot\nSpace jump / hold to JETPACK  -  Shift sprint\nRight click zoom  -  R reload  -  1 2 3 / wheel weapons\nG grenade  -  Tab scores  -  Esc menu"
+	if Game.touch_mode:
+		help_text = "Left thumb: move (push all the way up to sprint)\nRight thumb: drag to look  -  hold FIRE and drag to aim\nHold JET to jump and fly  -  II pauses"
+	var help := _label(v, help_text, 13)
 	help.modulate = Color(1, 1, 1, 0.75)
 	_button(v, "QUIT", func(): get_tree().quit(), Color(0.25, 0.08, 0.08))
 

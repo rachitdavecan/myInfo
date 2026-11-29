@@ -30,12 +30,16 @@ var last_message := ""           # shown on the main menu (errors etc.)
 var autotest := ""
 var autotest_seconds := 40.0
 var shots_dir := ""
+var touch_mode := false          # on-screen controls (phones / tablets)
 
 
 func _ready() -> void:
 	_setup_inputs()
 	load_settings()
 	var args := OS.get_cmdline_user_args()
+	touch_mode = OS.has_feature("mobile") or "--touch" in args
+	if touch_mode:
+		_enable_touch_mode()
 	for a in args:
 		if a in ["--autotest", "--autohost", "--autojoin"]:
 			autotest = a.trim_prefix("--")
@@ -107,6 +111,16 @@ func _setup_inputs() -> void:
 	_bind_mouse("weapon_next", MOUSE_BUTTON_WHEEL_DOWN)
 	_bind_mouse("weapon_prev", MOUSE_BUTTON_WHEEL_UP)
 	_bind_keys("weapon_next", [KEY_Q])
+
+
+## Phones: touches are also turned into fake mouse clicks (so menus work),
+## so remove the mouse bindings that would otherwise fire the gun.
+func _enable_touch_mode() -> void:
+	for action in ["fire", "aim", "weapon_next", "weapon_prev"]:
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventMouseButton:
+				InputMap.action_erase_event(action, ev)
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 
 
 func _ensure_action(action: String) -> void:
@@ -237,7 +251,7 @@ func build_environment(parent: Node, markers: Node) -> void:
 	sun.light_color = Color(1.0, 0.9, 0.78)
 	sun.light_energy = 0.95
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 120.0
+	sun.directional_shadow_max_distance = 60.0 if touch_mode else 120.0
 	sun.rotation_degrees = Vector3(-55, 35, 0)
 	parent.add_child(sun)
 

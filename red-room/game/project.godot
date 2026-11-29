@@ -20,6 +20,7 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=4
 
 [layer_names]
 
@@ -31,7 +32,13 @@ window/stretch/aspect="expand"
 
 common/physics_ticks_per_second=60
 
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
+
 [rendering]
+
+textures/vram_compression/import_etc2_astc=true
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
