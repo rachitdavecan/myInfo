@@ -15,7 +15,7 @@ A low-poly, cartoon-style **3D jetpack arena shooter**. You fight in a small mul
 | File | Runs on | How to use it |
 |---|---|---|
 | **`RedRoom.exe`** (about 98 MB) | Windows 10/11 PCs | Double-click it. It's a single file with nothing to install. If Windows shows "Windows protected your PC", click **More info → Run anyway** (this appears because the file isn't code-signed). |
-| **`RedRoom.apk`** (about 52 MB) | Android phones and tablets (Android 5+) | Copy it to the phone (WhatsApp to yourself, Google Drive or USB) and tap it. Allow **Install unknown apps** when Android asks. |
+| **`RedRoom.apk`** (about 52 MB, v1.2) | Android phones and tablets (Android 5+) | Copy it to the phone (WhatsApp to yourself, Google Drive or USB) and tap it. Allow **Install unknown apps** when Android asks. |
 
 iPhone isn't supported. Apple only allows apps built on a Mac with Xcode and a paid Apple developer account.
 
@@ -68,8 +68,49 @@ To rebuild these files yourself, see "Making your own .exe / .apk" below.
 ### Rules
 - Free-for-all deathmatch. **First to 25 kills** or the **most kills after 5 minutes** wins. A new round starts automatically.
 - You respawn 3.5 seconds after dying, with 2 seconds of spawn protection (you blink while it's active).
-- **Pickups:** ❤ health (+50), 🟨 ammo, 🟢 grenades (+2) and the 🔫 **shotgun** (on the central tower and the side balconies).
+- Health **regenerates** (4 HP per second) after 5 seconds without taking damage.
 - Shots to the head do 1.6× damage.
+
+### Bot difficulty (menu: EASY / NORMAL / HARD)
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Damage bots do to **you** | 30% | 55% | 90% |
+| Reaction before shooting | 1.3 s | 0.8 s | 0.35 s |
+| Aim | very shaky, short bursts | steadier | accurate, long bursts |
+| Range they fight at | 32 m | 48 m | 80 m |
+
+Bots still fight each other at full strength, so matches stay busy even on Easy.
+
+### Weapons
+You carry a **pistol + 2 main weapons**, like PUBG. Walk over a gun to pick it up. If both main slots are full, a **TAKE** button appears (**F** on PC) to swap it for the gun in your hands.
+
+| Weapon | Damage | Fire | Magazine | Scopes |
+|---|---|---|---|---|
+| Pistol | 20 | semi | 12 (unlimited) | up to 2x |
+| Rifle (AR) | 13 | auto | 30 | up to **6x** |
+| SMG | 10 | very fast auto | 35 | up to 3x |
+| Shotgun | 9 × 11 pellets | pump | 6 | up to 2x |
+| **Sniper** | 90 | bolt | 5 | **built-in 3x**, up to 6x |
+| LMG | 12 | auto | 75 | up to 3x |
+
+**Scopes:** pick up **2x / 3x / 6x** scopes (green, orange and red rings). They're shared by all your guns, within each gun's limit. **SCOPE** (right click) aims. With 2x or more you look through a real scope. The **1x/2x/3x/6x** button (**Z** on PC) switches which scope you use.
+
+### Pickups
+| Pickup | Effect |
+|---|---|
+| ❤ Health pack | +50 health |
+| 🩹 Medkit (red bag) | full health |
+| ⚡ Energy drink (blue can) | 12 s of +25% speed, fast healing and full jetpack fuel |
+| 🛡 Armor vest | 100 armor that absorbs half of the damage you take |
+| 🟨 Ammo box | refills ammo for the guns you carry |
+| 🟢 Grenades | +2 grenades (max 4) |
+
+### Maps (menu: MAP)
+- **Red Room:** the original multi-level red arena.
+- **Neon Rooftops:** a night city. Fight across rooftops, jet between buildings and use the plank bridges and the street below.
+- **Container Yard:** a daytime shipping port with stacked containers, a crane walkway, a warehouse roof and a sniper tower.
+
+When hosting, everyone who joins plays on the host's map.
 
 ---
 

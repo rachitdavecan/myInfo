@@ -18,7 +18,25 @@ const PLAYER_COLORS: Array[Color] = [
 var mode: Mode = Mode.SOLO
 var player_name := "Player"
 var bot_count := 5
-var bot_difficulty := 1          # 0 easy, 1 normal, 2 hard
+var bot_difficulty := 0          # 0 easy, 1 normal, 2 hard
+var map_id := "red_room"
+
+## Maps: scene + lighting. sky = [top, horizon, ground], sun = [color, energy],
+## ambient = [color, energy], lamp = [color, energy, range]
+const MAPS := {
+	"red_room": {"name": "Red Room", "scene": "res://assets/models/map.glb",
+		"sky": [Color(0.16, 0.12, 0.2), Color(0.75, 0.5, 0.42), Color(0.2, 0.08, 0.06)],
+		"sun": [Color(1.0, 0.9, 0.78), 0.95], "ambient": [Color(0.78, 0.74, 0.76), 0.45],
+		"lamp": [Color(1.0, 0.35, 0.25), 0.7, 12.0], "fog": [Color(0.5, 0.35, 0.32), 0.0025]},
+	"rooftops": {"name": "Neon Rooftops", "scene": "res://assets/models/map_rooftops.glb",
+		"sky": [Color(0.02, 0.02, 0.07), Color(0.25, 0.1, 0.3), Color(0.03, 0.02, 0.05)],
+		"sun": [Color(0.7, 0.72, 1.0), 0.5], "ambient": [Color(0.62, 0.6, 0.75), 0.5],
+		"lamp": [Color(1.0, 0.3, 0.8), 1.4, 14.0], "fog": [Color(0.15, 0.12, 0.25), 0.004], "glow": 0.2},
+	"yard": {"name": "Container Yard", "scene": "res://assets/models/map_yard.glb",
+		"sky": [Color(0.25, 0.45, 0.85), Color(0.75, 0.85, 0.95), Color(0.4, 0.4, 0.4)],
+		"sun": [Color(1.0, 0.95, 0.85), 1.05], "ambient": [Color(0.75, 0.8, 0.9), 0.45],
+		"lamp": [Color(1.0, 0.85, 0.6), 0.5, 10.0], "fog": [Color(0.7, 0.78, 0.9), 0.002]},
+}
 var host_bots := 3
 var join_address := "127.0.0.1"
 var match_minutes := 5
@@ -61,6 +79,10 @@ func _ready() -> void:
 			autotest = a.trim_prefix("--")
 		elif a.begins_with("--shots="):
 			shots_dir = a.get_slice("=", 1)
+		elif a.begins_with("--diff="):
+			bot_difficulty = int(a.get_slice("=", 1))
+		elif a.begins_with("--map="):
+			map_id = a.get_slice("=", 1)
 		elif a.begins_with("--seconds="):
 			autotest_seconds = float(a.get_slice("=", 1))
 	if "--trailer" in args:
@@ -110,6 +132,17 @@ func _cam_test() -> void:
 		await get_tree().create_timer(1.2).timeout
 		await _shot("cam_%s.png" % pose[0])
 	Input.action_release("aim")
+	p.position = Vector3(-8, 0.2, 2)
+	p.yaw = 0.6
+	p.aim_pitch = -0.15
+	p.try_pickup("w_sniper")
+	p.try_pickup("scope6")
+	await get_tree().create_timer(0.6).timeout
+	await _shot("third_person_sniper.png")
+	Input.action_press("aim")
+	await get_tree().create_timer(0.8).timeout
+	await _shot("scope_6x.png")
+	Input.action_release("aim")
 	if touch_mode:
 		world.hud.toggle_pause()
 		await get_tree().create_timer(0.5).timeout
@@ -140,7 +173,9 @@ func _run_autotest() -> void:
 	match autotest:
 		"autotest":
 			bot_count = 6
+			var d := bot_difficulty
 			start_solo()
+			bot_difficulty = d
 		"autohost":
 			host_bots = 2
 			start_host()
@@ -151,6 +186,7 @@ func _run_autotest() -> void:
 	var world := get_tree().get_first_node_in_group("world")
 	if world:
 		print("AUTOTEST scores: ", world.scores)
+		print("AUTOTEST map: ", world.map.scene_file_path if world.map else "none", " pickups=", world.pickups.size(), " spawns=", world.spawn_points.size())
 		print("AUTOTEST players: ", world.get_node("Players").get_children().map(func(p): return p.name))
 	get_tree().quit()
 
@@ -172,6 +208,8 @@ func _setup_inputs() -> void:
 	_bind_keys("scoreboard", [KEY_TAB])
 	_bind_keys("pause", [KEY_ESCAPE])
 	_bind_keys("shoulder", [KEY_V])
+	_bind_keys("scope_cycle", [KEY_Z])
+	_bind_keys("interact", [KEY_F])
 	_bind_mouse("fire", MOUSE_BUTTON_LEFT)
 	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)
 	_bind_mouse("weapon_next", MOUSE_BUTTON_WHEEL_DOWN)
@@ -242,6 +280,9 @@ func load_settings() -> void:
 	bot_count = cfg.get_value("game", "bots", bot_count)
 	host_bots = cfg.get_value("game", "host_bots", host_bots)
 	bot_difficulty = cfg.get_value("game", "difficulty", bot_difficulty)
+	map_id = cfg.get_value("game", "map", map_id)
+	if not MAPS.has(map_id):
+		map_id = "red_room"
 	join_address = cfg.get_value("net", "address", join_address)
 	mouse_sensitivity = cfg.get_value("player", "sensitivity", mouse_sensitivity)
 
@@ -255,6 +296,7 @@ func save_settings() -> void:
 	cfg.set_value("game", "bots", bot_count)
 	cfg.set_value("game", "host_bots", host_bots)
 	cfg.set_value("game", "difficulty", bot_difficulty)
+	cfg.set_value("game", "map", map_id)
 	cfg.set_value("net", "address", join_address)
 	cfg.save(SETTINGS_PATH)
 
@@ -309,12 +351,13 @@ func local_ipv4_addresses() -> PackedStringArray:
 
 ## Adds sky, ambient light, sun and red lamp lights to `parent`.
 ## `markers` is the imported map scene (used to find Lamp_xx nodes).
-func build_environment(parent: Node, markers: Node) -> void:
+func build_environment(parent: Node, markers: Node, map := "red_room") -> void:
+	var cfg: Dictionary = MAPS.get(map, MAPS["red_room"])
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.16, 0.12, 0.2)
-	sky_mat.sky_horizon_color = Color(0.75, 0.5, 0.42)
-	sky_mat.ground_horizon_color = Color(0.6, 0.3, 0.22)
-	sky_mat.ground_bottom_color = Color(0.2, 0.08, 0.06)
+	sky_mat.sky_top_color = cfg.sky[0]
+	sky_mat.sky_horizon_color = cfg.sky[1]
+	sky_mat.ground_horizon_color = cfg.sky[1].darkened(0.2)
+	sky_mat.ground_bottom_color = cfg.sky[2]
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 
@@ -322,23 +365,23 @@ func build_environment(parent: Node, markers: Node) -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.78, 0.74, 0.76)
-	env.ambient_light_energy = 0.45
+	env.ambient_light_color = cfg.ambient[0]
+	env.ambient_light_energy = cfg.ambient[1]
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.9
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
+	env.glow_intensity = cfg.get("glow", 0.6)
 	env.glow_bloom = 0.05
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.5, 0.35, 0.32)
-	env.fog_density = 0.0025
+	env.fog_light_color = cfg.fog[0]
+	env.fog_density = cfg.fog[1]
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.9, 0.78)
-	sun.light_energy = 0.95
+	sun.light_color = cfg.sun[0]
+	sun.light_energy = cfg.sun[1]
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60.0 if touch_mode else 120.0
 	sun.rotation_degrees = Vector3(-55, 35, 0)
@@ -347,9 +390,9 @@ func build_environment(parent: Node, markers: Node) -> void:
 	if markers:
 		for n in markers.find_children("Lamp_*", "", true, false):
 			var l := OmniLight3D.new()
-			l.light_color = Color(1.0, 0.35, 0.25)
-			l.light_energy = 0.7
-			l.omni_range = 12.0
+			l.light_color = cfg.lamp[0]
+			l.light_energy = cfg.lamp[1]
+			l.omni_range = cfg.lamp[2]
 			l.position = (n as Node3D).global_position if n.is_inside_tree() else (n as Node3D).position
 			parent.add_child(l)
 

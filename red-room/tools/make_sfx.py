@@ -41,6 +41,8 @@ def shot(length, cutoff, thump_hz, decay):
 write("pistol", shot(0.22, 0.35, 140, 4))
 write("rifle", shot(0.16, 0.45, 110, 5))
 write("shotgun", shot(0.45, 0.25, 70, 3))
+write("smg", shot(0.12, 0.5, 130, 6))
+write("sniper", shot(0.9, 0.3, 60, 2.2))
 
 n = int(RATE * 1.3)
 nz = lowpass(noise(n), 0.08)

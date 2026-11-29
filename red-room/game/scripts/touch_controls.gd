@@ -25,6 +25,8 @@ const BUTTONS := {
 	"aim":      {"p": Vector2(1205, 300), "r": 46.0, "action": "aim", "label": "SCOPE", "color": Color(0.95, 0.95, 0.95), "kind": "scope"},
 	"reload":   {"p": Vector2(1045, 640), "r": 40.0, "action": "reload", "label": "R", "color": Color(0.95, 0.75, 0.2), "kind": "hold"},
 	"grenade":  {"p": Vector2(955, 560), "r": 40.0, "action": "grenade", "label": "NADE", "color": Color(0.35, 0.8, 0.3), "kind": "hold"},
+	"pick":     {"p": Vector2(955, 410), "r": 44.0, "action": "interact", "label": "TAKE", "color": Color(1.0, 0.8, 0.25), "kind": "hold"},
+	"zoomc":    {"p": Vector2(1120, 300), "r": 32.0, "action": "scope_cycle", "label": "1x", "color": Color(0.5, 0.9, 1.0), "kind": "hold"},
 	"shoulder": {"p": Vector2(1205, 190), "r": 34.0, "action": "shoulder", "label": "L|R", "color": Color(0.8, 0.8, 0.85), "kind": "hold"},
 	"w1":       {"p": Vector2(530, 672), "r": 34.0, "action": "weapon_1", "label": "PISTOL", "color": Color(0.85, 0.85, 0.9), "kind": "slot"},
 	"w2":       {"p": Vector2(640, 672), "r": 34.0, "action": "weapon_2", "label": "RIFLE", "color": Color(0.85, 0.85, 0.9), "kind": "slot"},
@@ -79,6 +81,8 @@ func btn(key: String) -> Dictionary:
 	var enabled := true
 	if key == "fire_l" and not Game.touch_cfg.get("left_fire", true):
 		enabled = false
+	if key == "pick" and not editing and not (hud and hud.player and hud.player.pending_node):
+		enabled = false
 	return {"pos": Vector2(fx * size.x, fy * size.y), "r": d.r * sc * float(Game.touch_cfg.get("size", 1.0)) * _scale(),
 		"scale": sc, "enabled": enabled}
 
@@ -106,6 +110,8 @@ func consume_look() -> Vector2:
 	var sens: float = 0.0045 * float(Game.touch_cfg.get("look_sens", 1.0))
 	if Input.is_action_pressed("aim"):
 		sens *= float(Game.touch_cfg.get("scope_sens", 0.55))
+		if hud and hud.player and hud.player.is_scoped():
+			sens *= 2.0 / float(hud.player.zoom_for(hud.player.weapon_index))
 	var d := _look_delta * sens
 	_look_delta = Vector2.ZERO
 	return d
@@ -244,7 +250,7 @@ func _set_axis(action: String, strength: float) -> void:
 
 
 func release_all() -> void:
-	for a in ["fire", "jump", "grenade", "reload", "aim", "scoreboard", "sprint", "shoulder",
+	for a in ["fire", "jump", "grenade", "reload", "aim", "scoreboard", "sprint", "shoulder", "scope_cycle", "interact",
 			"weapon_1", "weapon_2", "weapon_3", "move_left", "move_right", "move_forward", "move_back"]:
 		Input.action_release(a)
 	_held.clear()
@@ -294,6 +300,8 @@ func _draw() -> void:
 		if not b.enabled and not editing:
 			continue
 		var a: float = alpha * (0.35 if not b.enabled else 1.0)
+		if key == "pick" and b.enabled and not editing:
+			a = 1.0
 		if key == "stick":
 			_draw_stick(b, a)
 		elif d.kind == "slot":
@@ -311,6 +319,10 @@ func _draw() -> void:
 				var label: String = d.label
 				if key == "grenade" and player:
 					label = "NADE %d" % player.grenades
+				elif key == "pick" and player and player.pending_swap != "":
+					label = "TAKE"
+				elif key == "zoomc" and player:
+					label = "%dx" % player.zoom_for(player.weapon_index)
 				_text_center(label, b.pos, fs, Color(1, 1, 1, 0.95 * a))
 		if editing:
 			var col := Color(1, 0.85, 0.2) if key == selected else Color(1, 1, 1, 0.5)
@@ -342,21 +354,27 @@ func _draw_slot(key: String, d: Dictionary, b: Dictionary, a: float, player) -> 
 	var w: float = b.r * 3.0
 	var h: float = b.r * 1.55
 	var rect := Rect2(b.pos - Vector2(w, h) / 2.0, Vector2(w, h))
-	var idx := int(key.substr(1)) - 1
+	var si := int(key.substr(1)) - 1
+	var label: String = ["PISTOL", "MAIN 1", "MAIN 2"][si]
 	var owned := true
 	var active := false
 	var ammo := ""
 	if player:
-		owned = player.has_weapon[idx]
-		active = player.weapon_index == idx
-		var res: int = player.reserve[idx]
-		ammo = "%d / %s" % [player.mag[idx], "inf" if res < 0 else str(res)]
+		var id: int = player.slots[si]
+		owned = id >= 0
+		active = player.cur_slot == si
+		if owned:
+			label = String(player.WEAPONS[id].name).to_upper()
+			var res: int = player.reserve[id]
+			ammo = "%d / %s" % [player.mag[id], "inf" if res < 0 else str(res)]
+		else:
+			label = "EMPTY"
 	var bg := Color(0.9, 0.2, 0.15, 0.6 * a) if active else Color(0, 0, 0, 0.4 * a)
 	draw_rect(rect, bg)
 	draw_rect(rect, Color(1, 1, 1, (0.9 if active else 0.4) * a), false, 2.0)
 	var tc := Color(1, 1, 1, (0.95 if owned else 0.35) * a)
-	_text_center(d.label, b.pos + Vector2(0, -h * 0.16), int(clamp(b.r * 0.42, 11, 18)), tc)
-	if ammo != "" and owned:
+	_text_center(label, b.pos + Vector2(0, -h * 0.16), int(clamp(b.r * 0.42, 11, 18)), tc)
+	if ammo != "":
 		_text_center(ammo, b.pos + Vector2(0, h * 0.24), int(clamp(b.r * 0.38, 10, 16)), tc)
 
 

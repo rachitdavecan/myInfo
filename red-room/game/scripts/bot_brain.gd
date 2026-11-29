@@ -3,10 +3,14 @@ extends RefCounted
 ## human produces, plus "yaw" and "pitch".
 
 # difficulty tables: easy, normal, hard
-const AIM_SPEED := [2.2, 3.6, 6.0]       # radians / second
-const AIM_ERROR := [0.10, 0.055, 0.025]  # radians of wobble
-const REACTION := [0.9, 0.5, 0.25]       # seconds before first shot
-const FIRE_CONE := [0.16, 0.11, 0.07]
+const AIM_SPEED := [1.3, 2.4, 4.8]        # radians / second
+const AIM_ERROR := [0.14, 0.085, 0.035]    # radians of wobble
+const REACTION := [1.3, 0.8, 0.35]       # seconds before first shot
+const FIRE_CONE := [0.09, 0.1, 0.08]      # how close the aim must be before shooting
+const DAMAGE_MULT := [0.3, 0.55, 0.9]     # bots deal less damage on easier levels
+const BURST := [[0.7, 1.1], [1.0, 0.6], [2.5, 0.25]]  # [shoot seconds, pause seconds]
+const ENGAGE_RANGE := [32.0, 48.0, 80.0]  # bots ignore targets further than this
+const GRENADE_CHANCE := [0.0008, 0.002, 0.004]
 
 var p                       # the player node we drive
 var diff := 1
@@ -26,6 +30,8 @@ var cur_yaw := 0.0
 var cur_pitch := 0.0
 var wobble_t := 0.0
 var revenge := ""
+var burst_t := 0.0
+var bursting := true
 
 
 func setup(player, difficulty: int) -> void:
@@ -61,6 +67,8 @@ func _pick_target() -> void:
 		if o == p or o.dead or o.protected:
 			continue
 		var d := eye.distance_to(o.get_eye())
+		if d > ENGAGE_RANGE[diff] and String(o.name) != revenge:
+			continue
 		var vis := _can_see(eye, o.get_eye())
 		var score := d
 		if not vis:
@@ -81,6 +89,17 @@ func _blocked_ahead(dir: Vector3) -> bool:
 	var from: Vector3 = p.global_position + Vector3(0, 0.6, 0)
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 2.2, 1)
 	return not p.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func _weapon_score(id: int, dist: float) -> float:
+	match id:
+		0: return 1.0
+		1: return 7.0
+		2: return 10.0 if dist < 12.0 else 0.5
+		3: return 8.5 if dist < 25.0 else 4.0
+		4: return 10.5 if dist > 28.0 else (0.2 if dist < 12.0 else 4.0)
+		5: return 7.5
+	return 0.0
 
 
 func _yaw_to(v: Vector3) -> float:
@@ -181,19 +200,29 @@ func think(delta: float) -> Dictionary:
 	# weapons
 	if target and target_visible and not target.dead:
 		react_t -= delta
-		var best := 1
-		if p.has_weapon[2] and dist < 14.0 and (p.mag[2] > 0 or p.reserve[2] > 0):
-			best = 2
-		elif p.mag[1] == 0 and p.reserve[1] == 0:
-			best = 0
-		if best != p.weapon_index:
-			inp.switch = best
+		var best_slot: int = p.cur_slot
+		var best_score := -INF
+		for si in 3:
+			var id: int = p.slots[si]
+			if id < 0 or (p.mag[id] == 0 and p.reserve[id] == 0):
+				continue
+			var sc := _weapon_score(id, dist)
+			if sc > best_score:
+				best_score = sc
+				best_slot = si
+		if best_slot != p.cur_slot:
+			inp.switch = best_slot
 		var aim_off: float = abs(wrapf(want_yaw - cur_yaw, -PI, PI)) + abs(want_pitch - cur_pitch)
 		var rng: float = p.WEAPONS[p.weapon_index].range
-		if react_t <= 0.0 and aim_off < FIRE_CONE[diff] and dist < rng:
+		# shoot in bursts with pauses (longer pauses on easy)
+		burst_t -= delta
+		if burst_t <= 0.0:
+			bursting = not bursting
+			burst_t = BURST[diff][0 if bursting else 1] * randf_range(0.7, 1.3)
+		if react_t <= 0.0 and bursting and aim_off < FIRE_CONE[diff] + err and dist < rng:
 			inp.fire = true
 			inp.fire_pressed = randf() < 0.5
-		if p.grenades > 0 and dist > 9.0 and dist < 22.0 and randf() < 0.004 * (diff + 1):
+		if p.grenades > 0 and dist > 9.0 and dist < 22.0 and randf() < GRENADE_CHANCE[diff]:
 			inp.grenade = true
 	elif p.mag[p.weapon_index] < p.WEAPONS[p.weapon_index].mag / 2:
 		inp.reload = true

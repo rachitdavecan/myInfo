@@ -7,7 +7,8 @@ var name_edit: LineEdit
 var ip_edit: LineEdit
 var bots_spin: SpinBox
 var host_bots_spin: SpinBox
-var diff_opt: OptionButton
+var diff_buttons: Array[Button] = []
+var map_buttons := {}
 var msg_label: Label
 
 
@@ -69,12 +70,28 @@ func _build_ui() -> void:
 	v.add_child(row)
 	_label(row, "Bots (solo)", 14).custom_minimum_size.x = 110
 	bots_spin = _spin(row, 0, 11, Game.bot_count)
-	_label(row, "  Difficulty", 14)
-	diff_opt = OptionButton.new()
-	for d in ["Easy", "Normal", "Hard"]:
-		diff_opt.add_item(d)
-	diff_opt.selected = Game.bot_difficulty
-	row.add_child(diff_opt)
+
+	_label(v, "BOT DIFFICULTY", 14)
+	var drow := HBoxContainer.new()
+	drow.add_theme_constant_override("separation", 6)
+	v.add_child(drow)
+	var dcols := [Color(0.2, 0.6, 0.25), Color(0.85, 0.55, 0.1), Color(0.75, 0.12, 0.1)]
+	for i in 3:
+		var b := _toggle(drow, ["EASY", "NORMAL", "HARD"][i], dcols[i])
+		b.pressed.connect(_set_difficulty.bind(i))
+		diff_buttons.append(b)
+	_set_difficulty(Game.bot_difficulty)
+
+	_label(v, "MAP", 14)
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 6)
+	v.add_child(mrow)
+	for id in Game.MAPS:
+		var b := _toggle(mrow, String(Game.MAPS[id].name).to_upper(), Color(0.35, 0.18, 0.4))
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(_set_map.bind(id))
+		map_buttons[id] = b
+	_set_map(Game.map_id)
 
 	_button(v, "PLAY SOLO  (vs bots)", _on_solo, Color(0.8, 0.14, 0.1))
 	v.add_child(_spacer(6))
@@ -168,11 +185,46 @@ func _open_controls() -> void:
 	root.add_child(ts)
 
 
+func _toggle(parent: Node, text: String, color: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.toggle_mode = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 42)
+	b.add_theme_font_size_override("font_size", 15)
+	var off := StyleBoxFlat.new()
+	off.bg_color = Color(0.12, 0.05, 0.06, 0.9)
+	off.border_color = color
+	off.set_border_width_all(2)
+	off.set_corner_radius_all(8)
+	var on := StyleBoxFlat.new()
+	on.bg_color = color
+	on.set_corner_radius_all(8)
+	b.add_theme_stylebox_override("normal", off)
+	b.add_theme_stylebox_override("hover", off)
+	b.add_theme_stylebox_override("pressed", on)
+	b.add_theme_stylebox_override("hover_pressed", on)
+	parent.add_child(b)
+	return b
+
+
+func _set_difficulty(i: int) -> void:
+	Game.bot_difficulty = i
+	for k in diff_buttons.size():
+		diff_buttons[k].set_pressed_no_signal(k == i)
+
+
+func _set_map(id: String) -> void:
+	Game.map_id = id
+	for k in map_buttons:
+		map_buttons[k].set_pressed_no_signal(k == id)
+
+
 func _apply() -> void:
 	Game.player_name = name_edit.text.strip_edges() if name_edit.text.strip_edges() != "" else "Player"
 	Game.bot_count = int(bots_spin.value)
 	Game.host_bots = int(host_bots_spin.value)
-	Game.bot_difficulty = diff_opt.selected
+	pass
 
 
 func _on_solo() -> void:

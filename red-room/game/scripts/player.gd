@@ -22,20 +22,40 @@ const SPAWN_PROTECT := 2.0
 const MAX_GRENADES := 4
 const EYE_HEIGHT := 1.55
 
+## Weapon ids: 0 Pistol, 1 Rifle, 2 Shotgun, 3 SMG, 4 Sniper, 5 LMG.
+## max_scope = highest scope it accepts, base_scope = built-in zoom.
 const WEAPONS := [
 	{"name": "Pistol", "scene": "res://assets/models/pistol.glb", "damage": 20, "rate": 0.26,
-	 "mag": 12, "reserve": -1, "spread": 0.012, "pellets": 1, "reload": 1.0, "range": 120.0, "auto": false},
+	 "mag": 12, "reserve": -1, "spread": 0.012, "scoped_spread": 0.006, "pellets": 1, "reload": 1.0,
+	 "range": 120.0, "auto": false, "max_scope": 2, "base_scope": 1, "sound": "pistol", "kick": 0.02},
 	{"name": "Rifle", "scene": "res://assets/models/rifle.glb", "damage": 13, "rate": 0.095,
-	 "mag": 30, "reserve": 120, "spread": 0.022, "pellets": 1, "reload": 1.6, "range": 150.0, "auto": true},
+	 "mag": 30, "reserve": 120, "spread": 0.022, "scoped_spread": 0.005, "pellets": 1, "reload": 1.6,
+	 "range": 170.0, "auto": true, "max_scope": 6, "base_scope": 1, "sound": "rifle", "kick": 0.014},
 	{"name": "Shotgun", "scene": "res://assets/models/shotgun.glb", "damage": 11, "rate": 0.85,
-	 "mag": 6, "reserve": 18, "spread": 0.085, "pellets": 9, "reload": 2.0, "range": 45.0, "auto": false},
+	 "mag": 6, "reserve": 18, "spread": 0.085, "scoped_spread": 0.06, "pellets": 9, "reload": 2.0,
+	 "range": 45.0, "auto": false, "max_scope": 2, "base_scope": 1, "sound": "shotgun", "kick": 0.045},
+	{"name": "SMG", "scene": "res://assets/models/smg.glb", "damage": 10, "rate": 0.07,
+	 "mag": 35, "reserve": 140, "spread": 0.03, "scoped_spread": 0.012, "pellets": 1, "reload": 1.4,
+	 "range": 90.0, "auto": true, "max_scope": 3, "base_scope": 1, "sound": "smg", "kick": 0.009},
+	{"name": "Sniper", "scene": "res://assets/models/sniper.glb", "damage": 90, "rate": 1.3,
+	 "mag": 5, "reserve": 20, "spread": 0.07, "scoped_spread": 0.0012, "pellets": 1, "reload": 2.4,
+	 "range": 320.0, "auto": false, "max_scope": 6, "base_scope": 3, "sound": "sniper", "kick": 0.06},
+	{"name": "LMG", "scene": "res://assets/models/lmg.glb", "damage": 12, "rate": 0.085,
+	 "mag": 75, "reserve": 150, "spread": 0.035, "scoped_spread": 0.011, "pellets": 1, "reload": 3.2,
+	 "range": 160.0, "auto": true, "max_scope": 3, "base_scope": 1, "sound": "rifle", "kick": 0.012},
 ]
+const WEAPON_IDS := {"pistol": 0, "rifle": 1, "shotgun": 2, "smg": 3, "sniper": 4, "lmg": 5}
+const SCOPE_FOV := {1: 55.0, 2: 38.0, 3: 26.0, 6: 13.0}
+const REGEN_DELAY := 5.0
+const REGEN_RATE := 4.0
+const MAX_ARMOR := 100
 
 # --- replicated (see player.tscn synchronizer) ---
 var display_name := "Player"
 var color_index := 0
 var health := MAX_HEALTH
-var weapon_index := 1
+var weapon_index := 1        # id of the weapon in hand (see WEAPONS)
+var scope_vis := 1           # zoom of the scope fitted to the weapon in hand (visual)
 var jetting := false
 var dead := false
 var protected := false
@@ -48,9 +68,18 @@ var net_vel := Vector3.ZERO
 var is_bot := false
 var yaw := 0.0
 var fuel := FUEL_MAX
-var mag: Array[int] = [12, 30, 6]
-var reserve: Array[int] = [-1, 120, 0]
-var has_weapon: Array[bool] = [true, true, false]
+var slots: Array[int] = [0, 1, -1]   # slot 0 = pistol, slots 1-2 = main weapons (weapon ids)
+var cur_slot := 1
+var mag: Array[int] = [0, 0, 0, 0, 0, 0]       # by weapon id
+var reserve: Array[int] = [0, 0, 0, 0, 0, 0]   # by weapon id
+var scopes: Array[int] = [1]                    # owned scope zooms
+var scope_pick := {}                            # weapon id -> chosen zoom
+var armor := 0
+var pending_swap := ""        # weapon pickup you're standing on while both slots are full
+var pending_node: Node = null
+var boost_t := 0.0
+var regen_wait := 0.0
+var _regen_acc := 0.0
 var grenades := 2
 var fire_cd := 0.0
 var grenade_cd := 0.0
@@ -70,6 +99,7 @@ var arm_r: Node3D
 var flame: Node3D
 var gun_pivot: Node3D
 var gun_models: Array[Node3D] = []
+var scope_models := {}       # zoom -> Node3D (attached to the gun in hand)
 var name_label: Label3D
 var camera: Camera3D
 var shoulder := 1.0          # 1 = right shoulder, -1 = left (V key / touch button)
@@ -113,6 +143,11 @@ func _ready() -> void:
 		g.position = Vector3(0, -0.06, -0.52)
 		gun_pivot.add_child(g)
 		gun_models.append(g)
+	for z in [2, 3, 6]:
+		var sc: Node3D = load("res://assets/models/scope_%dx.glb" % z).instantiate()
+		sc.visible = false
+		gun_pivot.add_child(sc)
+		scope_models[z] = sc
 
 	name_label = Label3D.new()
 	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -180,6 +215,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := Game.mouse_sensitivity * (0.55 if Input.is_action_pressed("aim") else 1.0)
+		if is_scoped():
+			sens = Game.mouse_sensitivity * 0.9 / zoom_for(weapon_index)
 		yaw -= event.relative.x * sens
 		aim_pitch = clamp(aim_pitch - event.relative.y * sens, -1.35, 1.25)
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.touch_mode:
@@ -196,6 +233,8 @@ func _human_input() -> Dictionary:
 	for i in 3:
 		if Input.is_action_just_pressed("weapon_%d" % (i + 1)):
 			sw = i
+	if Input.is_action_just_pressed("scope_cycle"):
+		cycle_scope()
 	if Input.is_action_just_pressed("weapon_next"):
 		sw = _cycle_weapon(1)
 	elif Input.is_action_just_pressed("weapon_prev"):
@@ -209,28 +248,79 @@ func _human_input() -> Dictionary:
 		"fire_pressed": Input.is_action_just_pressed("fire"),
 		"reload": Input.is_action_just_pressed("reload"),
 		"grenade": Input.is_action_just_pressed("grenade"),
+		"interact": Input.is_action_just_pressed("interact"),
 		"switch": sw,
 	}
 
 
 static func _empty_input() -> Dictionary:
 	return {"move": Vector2.ZERO, "jump": false, "jet": false, "sprint": false, "fire": false,
-		"fire_pressed": false, "reload": false, "grenade": false, "switch": -1}
+		"fire_pressed": false, "reload": false, "grenade": false, "interact": false, "switch": -1}
 
 
 func _cycle_weapon(dir: int) -> int:
-	var i := weapon_index
+	var i := cur_slot
 	for _n in 3:
 		i = posmod(i + dir, 3)
-		if has_weapon[i]:
+		if slots[i] >= 0:
 			return i
 	return -1
+
+
+# ---------------------------------------------------------------- inventory / scopes
+
+func owns(id: int) -> bool:
+	return slots.has(id)
+
+
+func select_slot(i: int) -> void:
+	if i < 0 or i > 2 or slots[i] < 0:
+		return
+	cur_slot = i
+	weapon_index = slots[i]
+	reload_t = 0.0
+	fire_cd = max(fire_cd, 0.25)
+	scope_vis = zoom_for(weapon_index)
+
+
+## Zoom levels the weapon can use right now (1 = no scope / over-the-shoulder).
+func zoom_options(id: int) -> Array:
+	var w: Dictionary = WEAPONS[id]
+	var out := [w.base_scope]
+	for z in [2, 3, 6]:
+		if z > w.base_scope and z <= w.max_scope and scopes.has(z):
+			out.append(z)
+	return out
+
+
+func zoom_for(id: int) -> int:
+	var opts := zoom_options(id)
+	var z: int = scope_pick.get(id, opts[-1])
+	return z if opts.has(z) else opts[-1]
+
+
+func cycle_scope() -> void:
+	var opts := zoom_options(weapon_index)
+	var i := opts.find(zoom_for(weapon_index))
+	scope_pick[weapon_index] = opts[(i + 1) % opts.size()]
+	scope_vis = zoom_for(weapon_index)
+
+
+func is_aiming() -> bool:
+	return is_local_human() and Input.is_action_pressed("aim") and not dead
+
+
+## Looking through a 2x/3x/6x scope (first-person scope view).
+func is_scoped() -> bool:
+	return is_aiming() and zoom_for(weapon_index) >= 2
 
 
 # ================================================================ simulation
 
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
+		return
+	if not world.map_ready:
 		return
 	if dead:
 		respawn_t -= delta
@@ -259,6 +349,21 @@ func _physics_process(delta: float) -> void:
 			protect_t = 0.0
 			protected = false
 
+	if boost_t > 0.0:
+		boost_t -= delta
+	if regen_wait > 0.0:
+		regen_wait -= delta
+	elif health < MAX_HEALTH:
+		_regen_acc += (REGEN_RATE + (6.0 if boost_t > 0.0 else 0.0)) * delta
+		if _regen_acc >= 1.0:
+			health = min(MAX_HEALTH, health + int(_regen_acc))
+			_regen_acc -= int(_regen_acc)
+	if boost_t > 0.0 and health < MAX_HEALTH and regen_wait > 0.0:
+		_regen_acc += 3.0 * delta  # energy drink heals a bit even in combat
+		if _regen_acc >= 1.0:
+			health = min(MAX_HEALTH, health + int(_regen_acc))
+			_regen_acc -= int(_regen_acc)
+
 	_move(inp, delta)
 	_weapons(inp, delta)
 
@@ -281,6 +386,8 @@ func _move(inp: Dictionary, delta: float) -> void:
 		wish = wish.normalized()
 	var on_floor := is_on_floor()
 	var speed := SPRINT_SPEED if (inp.sprint and mv.y < -0.3 and on_floor) else WALK_SPEED
+	if boost_t > 0.0:
+		speed *= 1.25
 	var accel := GROUND_ACCEL if on_floor else AIR_ACCEL
 	var hv := Vector2(velocity.x, velocity.z).move_toward(Vector2(wish.x, wish.z) * speed, accel * delta)
 	velocity.x = hv.x
@@ -305,10 +412,8 @@ func _move(inp: Dictionary, delta: float) -> void:
 func _weapons(inp: Dictionary, delta: float) -> void:
 	fire_cd -= delta
 	grenade_cd -= delta
-	if inp.switch >= 0 and inp.switch != weapon_index and has_weapon[inp.switch]:
-		weapon_index = inp.switch
-		reload_t = 0.0
-		fire_cd = max(fire_cd, 0.25)
+	if inp.switch >= 0 and inp.switch != cur_slot and slots[inp.switch] >= 0:
+		select_slot(inp.switch)
 	var w: Dictionary = WEAPONS[weapon_index]
 
 	if reload_t > 0.0:
@@ -326,13 +431,24 @@ func _weapons(inp: Dictionary, delta: float) -> void:
 			fire_cd = 0.3
 			world.play_sfx.rpc("empty", global_position)
 			# auto-switch to a weapon that still has ammo
-			for i in [1, 2, 0]:
-				if has_weapon[i] and (mag[i] > 0 or reserve[i] != 0):
-					weapon_index = i
+			for si in [1, 2, 0]:
+				var id := slots[si]
+				if id >= 0 and (mag[id] > 0 or reserve[id] != 0):
+					select_slot(si)
 					break
 
 	if inp.grenade and grenades > 0 and grenade_cd <= 0.0:
 		_throw_grenade()
+
+	# swap for the weapon you're standing on (both slots full)
+	if pending_node and (not is_instance_valid(pending_node) or not pending_node.available):
+		pending_node = null
+		pending_swap = ""
+	if inp.get("interact", false) and pending_node:
+		if try_pickup(pending_swap, true):
+			world.pickup_taken.rpc(pending_node.index)
+		pending_node = null
+		pending_swap = ""
 
 
 func _start_reload() -> bool:
@@ -380,7 +496,13 @@ func _shoot(w: Dictionary) -> void:
 	if camera:
 		origin = camera.global_position + aim * max(0.3, camera.global_position.distance_to(get_eye()) - 0.3)
 	var muzzle := get_muzzle()
-	var spread: float = w.spread * (0.5 if (is_local_human() and Input.is_action_pressed("aim")) else 1.0)
+	var spread: float = w.spread
+	if is_scoped():
+		spread = w.scoped_spread
+	elif is_aiming():
+		spread = w.spread * 0.5
+	elif is_bot and w.name == "Sniper":
+		spread = w.spread * 0.4
 	if not is_on_floor():
 		spread *= 1.3
 	var hit_any := false
@@ -399,6 +521,8 @@ func _shoot(w: Dictionary) -> void:
 				var dmg: float = w.damage
 				if end.y > c.global_position.y + 1.6:
 					dmg *= 1.6  # headshot
+				if is_bot and not c.is_bot:
+					dmg *= BotBrain.DAMAGE_MULT[brain.diff]  # easier levels: bots hurt you less
 				c.apply_damage(int(round(dmg)), String(name), w.name, dir * 2.0)
 				hit_player = true
 				hit_any = true
@@ -406,8 +530,9 @@ func _shoot(w: Dictionary) -> void:
 	if hit_any and hud:
 		hud.show_hitmarker()
 	if is_local_human():
-		aim_pitch = clamp(aim_pitch + w.damage * 0.0012 * (2.0 if w.pellets > 1 else 1.0), -1.35, 1.25)
-		yaw += randf_range(-0.004, 0.004)
+		var kick: float = w.kick * (0.45 if is_scoped() else 1.0)
+		aim_pitch = clamp(aim_pitch + kick, -1.35, 1.25)
+		yaw += randf_range(-0.2, 0.2) * kick
 
 
 func _throw_grenade() -> void:
@@ -436,6 +561,11 @@ func apply_damage(amount: int, attacker: String, weapon: String, knock := Vector
 func _receive_damage(amount: int, attacker: String, weapon: String, knock: Vector3) -> void:
 	if dead or protected or world.match_over:
 		return
+	regen_wait = REGEN_DELAY
+	if armor > 0:
+		var absorbed: int = min(armor, int(amount * 0.5))
+		armor -= absorbed
+		amount -= absorbed
 	health -= amount
 	velocity += knock
 	if hud:
@@ -478,10 +608,16 @@ func _respawn() -> void:
 
 func _reset_loadout() -> void:
 	fuel = FUEL_MAX
-	mag = [12, 30, 6]
-	reserve = [-1, 120, 0]
-	has_weapon = [true, true, false]
-	weapon_index = 1
+	for i in WEAPONS.size():
+		mag[i] = WEAPONS[i].mag
+		reserve[i] = WEAPONS[i].reserve
+	slots = [0, 1, -1]
+	scopes = [1]
+	scope_pick = {}
+	armor = 0
+	boost_t = 0.0
+	regen_wait = 0.0
+	select_slot(1)
 	grenades = 2
 	reload_t = 0.0
 
@@ -494,7 +630,7 @@ func force_respawn() -> void:
 
 
 ## Called on the owner's machine when walking over a pickup.
-func try_pickup(kind: String) -> bool:
+func try_pickup(kind: String, force := false) -> bool:
 	if dead:
 		return false
 	match kind:
@@ -502,27 +638,56 @@ func try_pickup(kind: String) -> bool:
 			if health >= MAX_HEALTH:
 				return false
 			health = min(MAX_HEALTH, health + 50)
-		"ammo":
-			var full: bool = reserve[1] >= 120 and (not has_weapon[2] or reserve[2] >= 18)
-			if full:
+		"medkit":
+			if health >= MAX_HEALTH:
 				return false
-			reserve[1] = 120
-			if has_weapon[2]:
-				reserve[2] = 18
+			health = MAX_HEALTH
+		"energy":
+			if boost_t > 6.0:
+				return false
+			boost_t = 12.0
+			fuel = FUEL_MAX
+		"armor":
+			if armor >= MAX_ARMOR:
+				return false
+			armor = MAX_ARMOR
+		"ammo":
+			var changed := false
+			for id in slots:
+				if id >= 0 and WEAPONS[id].reserve > 0 and reserve[id] < WEAPONS[id].reserve:
+					reserve[id] = WEAPONS[id].reserve
+					changed = true
+			if not changed:
+				return false
 		"grenade":
 			if grenades >= MAX_GRENADES:
 				return false
 			grenades = min(MAX_GRENADES, grenades + 2)
-		"shotgun":
-			if has_weapon[2] and reserve[2] >= 18:
+		"scope2", "scope3", "scope6":
+			var z := int(kind.substr(5))
+			if scopes.has(z):
 				return false
-			has_weapon[2] = true
-			mag[2] = 6
-			reserve[2] = 18
-			weapon_index = 2
-			reload_t = 0.0
+			scopes.append(z)
+			scope_vis = zoom_for(weapon_index)
 		_:
-			return false
+			if kind == "shotgun":
+				kind = "w_shotgun"
+			if not kind.begins_with("w_") or not WEAPON_IDS.has(kind.substr(2)):
+				return false
+			var id: int = WEAPON_IDS[kind.substr(2)]
+			if owns(id):
+				if reserve[id] >= WEAPONS[id].reserve:
+					return false
+				reserve[id] = WEAPONS[id].reserve
+			else:
+				if slots[1] >= 0 and slots[2] >= 0 and not force:
+					pending_swap = kind  # ask first (TAKE button / F key)
+					return false
+				var si := 1 if slots[1] < 0 else (2 if slots[2] < 0 else (cur_slot if cur_slot > 0 else 1))
+				slots[si] = id
+				mag[id] = WEAPONS[id].mag
+				reserve[id] = WEAPONS[id].reserve
+				select_slot(si)
 	world.play_sfx.rpc("pickup", global_position)
 	return true
 
@@ -591,8 +756,16 @@ func _update_camera(delta: float) -> void:
 	else:
 		_cam_dist = lerp(_cam_dist, allowed, 1.0 - exp(-6.0 * delta))
 	var cam_pos := origin - orbit_dir * _cam_dist
+	var zoom := zoom_for(weapon_index)
+	if aiming and zoom >= 2:
+		# looking through a scope: first-person view from the eye
+		_cam_dist = 0.0
+		camera.global_transform = Transform3D(look_basis, get_eye() + dir * 0.25)
+		camera.fov = SCOPE_FOV[zoom]
+		_hide_self = true
+		return
 	camera.global_transform = Transform3D(look_basis, cam_pos)
-	camera.fov = lerp(camera.fov, 55.0 if aiming else 75.0, 1.0 - exp(-12.0 * delta))
+	camera.fov = lerp(camera.fov, SCOPE_FOV[1] if aiming else 75.0, 1.0 - exp(-12.0 * delta))
 	# hide yourself when the camera is squeezed against your body or your
 	# body would sit on the aiming line (crosshair)
 	_hide_self = cam_pos.distance_to(pivot) < 1.1 or cam_pos.distance_to(global_position + Vector3(0, 0.9, 0)) < 0.9
@@ -636,6 +809,13 @@ func _process(delta: float) -> void:
 
 	for i in gun_models.size():
 		gun_models[i].visible = i == weapon_index
+	for z in scope_models:
+		var sc: Node3D = scope_models[z]
+		sc.visible = z == scope_vis
+		if sc.visible:
+			var mount := gun_models[weapon_index].find_child("ScopeMount", true, false) as Node3D
+			if mount:
+				sc.position = gun_models[weapon_index].position + mount.position
 	gun_pivot.rotation.x = aim_pitch
 
 	var v := net_vel if not is_multiplayer_authority() else velocity

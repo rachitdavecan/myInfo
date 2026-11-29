@@ -352,8 +352,23 @@ def build_map():
         ("ammo", (0, 19, 12.7)), ("ammo", (-20, 10, 0.3)), ("ammo", (20, -10, 0.3)),
         ("grenade", (-12, -8, 19.7)), ("grenade", (12, 8, 19.7)),
         ("grenade", (-28, -18, 15.7)), ("grenade", (28, 18, 15.7)),
-        ("shotgun", (0, 0, 10.0)), ("shotgun", (-31, 0, 12.6)), ("shotgun", (31, 0, 12.6)),
+        ("w_shotgun", (0, 0, 10.0)), ("w_sniper", (0, 0, 16.6 + 0.0)),
+        ("w_smg", (-31, 0, 12.6)), ("w_lmg", (31, 0, 12.6)),
+        ("w_shotgun", (-24, 10, 0.3)), ("w_smg", (24, -10, 0.3)), ("w_rifle", (-12.5, 0, 9.9)),
+        ("scope2", (-18, 15, 7.7)), ("scope2", (18, -15, 7.7)),
+        ("scope3", (0, -19, 12.7)), ("scope3", (0, 19, 12.7)),
+        ("scope6", (-28, -18, 15.7)), ("scope6", (28, 18, 15.7)),
+        ("medkit", (0, 0, 10.0 + 0.0)), ("energy", (-20, -10, 0.3)), ("energy", (20, 10, 0.3)),
+        ("armor", (-34, 8, 3.6)), ("armor", (34, -8, 3.6)),
     ]
+    # don't stack two pickups on the same spot
+    seen = {}
+    for i, (kind, pos) in enumerate(picks):
+        key = (round(pos[0]), round(pos[1]), round(pos[2]))
+        n = seen.get(key, 0)
+        seen[key] = n + 1
+        if n:
+            picks[i] = (kind, (pos[0] + 1.6 * n, pos[1] + 1.2 * n, pos[2]))
     counts = {}
     for kind, p in picks:
         counts[kind] = counts.get(kind, 0) + 1
@@ -475,12 +490,13 @@ def build_character():
 # --------------------------------------------------------------------------
 
 def build_weapons():
-    def gun(name, fn):
+    def gun(name, fn, mount):
         reset_scene()
         _mats.clear()
         root = empty(name, (0, 0, 0))
         muzzle = fn(root)
         empty("Muzzle", muzzle, parent=root)
+        empty("ScopeMount", mount, parent=root)
         export(os.path.join(OUT, f"{name.lower()}.glb"))
 
     def pistol(r):
@@ -514,9 +530,61 @@ def build_weapons():
         box("Stock", (0.08, 0.32, 0.15), (0, -0.25, 0.02), w, parent=r, bevel=0.02)
         return (0, 0.74, 0.1)
 
-    gun("Pistol", pistol)
-    gun("Rifle", rifle)
-    gun("Shotgun", shotgun)
+    def smg(r):
+        g = mat("GunDark", (0.15, 0.15, 0.17), rough=0.5, metal=0.4)
+        a = mat("GunAccent", (0.2, 0.3, 0.55))
+        box("Body", (0.09, 0.36, 0.13), (0, 0.08, 0.05), g, parent=r, bevel=0.02)
+        cyl("Barrel", 0.022, 0.18, (0, 0.33, 0.07), g, axis="Y", segs=6, parent=r)
+        box("Grip", (0.06, 0.07, 0.14), (0, 0.0, -0.06), a, parent=r, bevel=0.01)
+        box("Mag", (0.05, 0.06, 0.24), (0, 0.14, -0.11), g, parent=r)
+        box("Stock", (0.04, 0.2, 0.06), (0, -0.2, 0.06), a, parent=r)
+        return (0, 0.43, 0.07)
+
+    def sniper(r):
+        g = mat("GunDark", (0.14, 0.14, 0.16), rough=0.5, metal=0.4)
+        a = mat("GunAccent", (0.45, 0.38, 0.22))
+        box("Body", (0.09, 0.55, 0.13), (0, 0.1, 0.05), a, parent=r, bevel=0.02)
+        cyl("Barrel", 0.024, 0.75, (0, 0.72, 0.08), g, axis="Y", segs=8, parent=r)
+        cyl("MuzzleBrake", 0.04, 0.09, (0, 1.1, 0.08), g, axis="Y", segs=8, parent=r)
+        box("Stock", (0.08, 0.34, 0.16), (0, -0.33, 0.02), a, parent=r, bevel=0.02)
+        box("Grip", (0.06, 0.08, 0.14), (0, -0.04, -0.06), g, parent=r)
+        box("Mag", (0.06, 0.1, 0.1), (0, 0.12, -0.06), g, parent=r)
+        box("Bolt", (0.12, 0.03, 0.03), (0.06, 0.02, 0.1), g, parent=r)
+        return (0, 1.16, 0.08)
+
+    def lmg(r):
+        g = mat("GunDark", (0.15, 0.15, 0.17), rough=0.5, metal=0.4)
+        a = mat("GunAccent", (0.35, 0.33, 0.2))
+        box("Receiver", (0.12, 0.6, 0.16), (0, 0.12, 0.06), g, parent=r, bevel=0.02)
+        cyl("Barrel", 0.03, 0.55, (0, 0.68, 0.08), g, axis="Y", segs=8, parent=r)
+        cyl("Drum", 0.13, 0.1, (0, 0.18, -0.12), a, axis="X", segs=10, parent=r)
+        box("Stock", (0.09, 0.3, 0.15), (0, -0.3, 0.03), a, parent=r, bevel=0.02)
+        box("Grip", (0.06, 0.08, 0.14), (0, -0.02, -0.06), g, parent=r)
+        box("BipodL", (0.02, 0.02, 0.25), (0.05, 0.75, -0.05), g, parent=r, rot=(0.3, 0.3, 0))
+        box("BipodR", (0.02, 0.02, 0.25), (-0.05, 0.75, -0.05), g, parent=r, rot=(0.3, -0.3, 0))
+        return (0, 0.97, 0.08)
+
+    gun("Pistol", pistol, (0, 0.1, 0.12))
+    gun("Rifle", rifle, (0, 0.12, 0.13))
+    gun("Shotgun", shotgun, (0, 0.05, 0.13))
+    gun("SMG", smg, (0, 0.08, 0.115))
+    gun("Sniper", sniper, (0, 0.12, 0.115))
+    gun("LMG", lmg, (0, 0.12, 0.14))
+
+    # scopes (attached to guns and used as pickups); length/size grows with zoom
+    for zoom, (ln, rad, lens) in {2: (0.12, 0.028, (0.3, 1.0, 0.4)), 3: (0.18, 0.032, (1.0, 0.7, 0.2)),
+                                  6: (0.3, 0.04, (1.0, 0.25, 0.25))}.items():
+        reset_scene()
+        _mats.clear()
+        dk = mat("ScopeDark", (0.08, 0.08, 0.1), rough=0.4, metal=0.5)
+        ln_m = mat("Lens", lens, emission=lens)
+        root = empty(f"Scope{zoom}x", (0, 0, 0))
+        cyl("Tube", rad, ln, (0, 0, rad + 0.02), dk, axis="Y", segs=10, parent=root)
+        cyl("Front", rad * 1.35, 0.05, (0, ln / 2, rad + 0.02), dk, axis="Y", segs=10, parent=root)
+        cyl("Back", rad * 1.2, 0.04, (0, -ln / 2, rad + 0.02), dk, axis="Y", segs=10, parent=root)
+        cyl("LensF", rad * 1.2, 0.01, (0, ln / 2 + 0.026, rad + 0.02), ln_m, axis="Y", segs=10, parent=root)
+        box("Mount", (0.03, ln * 0.6, 0.03), (0, 0, 0.012), dk, parent=root)
+        export(os.path.join(OUT, f"scope_{zoom}x.glb"))
 
     # grenade (thrown + held)
     reset_scene()
@@ -567,6 +635,34 @@ def build_weapons():
         box("Pump", (0.13, 0.24, 0.12), (0, 0.25, 0.1), w, parent=r, bevel=0.02)
         box("Stock", (0.11, 0.42, 0.2), (0, -0.4, 0.15), w, parent=r, bevel=0.03)
 
+    def medkit(r):
+        w = mat("White", (0.95, 0.95, 0.95))
+        red = mat("Cross", (0.9, 0.1, 0.1), emission=(0.9, 0.05, 0.05))
+        gold = mat("Gold", (1.0, 0.75, 0.2), emission=(0.6, 0.4, 0.05))
+        box("Bag", (0.9, 0.5, 0.6), (0, 0, 0.3), red, parent=r, bevel=0.1)
+        box("CrossA", (0.4, 0.52, 0.12), (0, 0, 0.35), w, parent=r)
+        box("CrossB", (0.12, 0.52, 0.4), (0, 0, 0.35), w, parent=r)
+        box("Handle", (0.4, 0.08, 0.1), (0, 0, 0.66), gold, parent=r)
+
+    def energy(r):
+        can = mat("Can", (0.1, 0.5, 0.95), emission=(0.05, 0.25, 0.6))
+        y = mat("Bolt", (1.0, 0.9, 0.1), emission=(1.0, 0.8, 0.0))
+        cyl("Can", 0.16, 0.5, (0, 0, 0.25), can, segs=12, parent=r)
+        cyl("Top", 0.13, 0.04, (0, 0, 0.52), mat("Silver", (0.8, 0.8, 0.85), metal=0.8), segs=12, parent=r)
+        box("BoltA", (0.06, 0.34, 0.08), (0.0, -0.16, 0.3), y, parent=r, rot=(0, 0.5, 0))
+        box("BoltB", (0.06, 0.34, 0.08), (0.0, -0.16, 0.18), y, parent=r, rot=(0, -0.5, 0))
+
+    def armor(r):
+        v = mat("Vest", (0.2, 0.3, 0.45), emission=(0.03, 0.06, 0.12))
+        s2 = mat("Plate", (0.5, 0.55, 0.6), metal=0.5)
+        box("Front", (0.6, 0.18, 0.7), (0, 0.05, 0.4), v, parent=r, bevel=0.06)
+        box("PlateF", (0.4, 0.05, 0.4), (0, 0.16, 0.45), s2, parent=r, bevel=0.03)
+        box("StrapL", (0.12, 0.3, 0.1), (-0.2, 0, 0.78), v, parent=r)
+        box("StrapR", (0.12, 0.3, 0.1), (0.2, 0, 0.78), v, parent=r)
+
+    pickup("Medkit", medkit)
+    pickup("Energy", energy)
+    pickup("Armor", armor)
     pickup("Health", health)
     pickup("Ammo", ammo)
     pickup("Grenade", grenades)

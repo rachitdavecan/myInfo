@@ -11,7 +11,9 @@ const BOT_NAMES := ["Blaze", "Viper", "Rocket", "Nova", "Tank", "Ghost", "Spark"
 @onready var players: Node3D = $Players
 @onready var effects: Node3D = $Effects
 @onready var hud = $HUD
-@onready var map: Node3D = $Map
+const PLAYER_SCRIPT := preload("res://scripts/player.gd")
+var map: Node3D = null
+var map_ready := false
 
 var spawn_points: Array[Vector3] = []
 var waypoints: Array[Vector3] = []
@@ -26,9 +28,8 @@ var _restart_t := 0.0
 
 func _ready() -> void:
 	add_to_group("world")
-	_collect_markers()
-	Game.build_environment(self, map)
-	_spawn_pickups()
+	if Game.mode != Game.Mode.JOIN:
+		_load_map(Game.map_id)
 
 	match Game.mode:
 		Game.Mode.SOLO:
@@ -58,6 +59,27 @@ func _ready() -> void:
 			hud.set_center_message("Connecting to %s ..." % Game.join_address)
 
 
+func _load_map(id: String) -> void:
+	if map_ready:
+		return
+	if not Game.MAPS.has(id):
+		id = "red_room"
+	map = load(Game.MAPS[id].scene).instantiate()
+	map.name = "Map"
+	add_child(map)
+	move_child(map, 0)
+	_collect_markers()
+	Game.build_environment(self, map, id)
+	_spawn_pickups()
+	map_ready = true
+
+
+## Host -> a joining player: which map to load (sent before their player spawns).
+@rpc("authority", "call_remote", "reliable")
+func _client_load_map(id: String) -> void:
+	_load_map(id)
+
+
 func _collect_markers() -> void:
 	for n in map.find_children("*", "Node3D", true, false):
 		var nm := String(n.name)
@@ -76,7 +98,8 @@ func _spawn_pickups() -> void:
 	var markers := map.find_children("Pick_*", "", true, false)
 	markers.sort_custom(func(a, b): return String(a.name) < String(b.name))
 	for n in markers:
-		var kind := String(n.name).get_slice("_", 1)
+		var kind := String(n.name).trim_prefix("Pick_")
+		kind = kind.substr(0, kind.rfind("_"))
 		var pk := Area3D.new()
 		pk.set_script(PICKUP_SCRIPT)
 		pk.kind = kind
@@ -142,6 +165,7 @@ func _register(pname: String) -> void:
 	pname = pname.strip_edges().left(16)
 	if pname == "":
 		pname = "Player %d" % (players.get_child_count() + 1)
+	_client_load_map.rpc_id(id, Game.map_id)
 	_add_player(id, pname)
 
 
@@ -254,7 +278,7 @@ func _round_started() -> void:
 func show_shot(from: Vector3, to: Vector3, weapon: int, hit_player: bool) -> void:
 	_tracer(from, to)
 	if weapon >= 0:
-		Sfx.play_at(["pistol", "rifle", "shotgun"][weapon], from, self)
+		Sfx.play_at(PLAYER_SCRIPT.WEAPONS[weapon].sound, from, self)
 		_flash(from, Color(1, 0.8, 0.4), 2.5, 0.05)
 	_puff(to, Color(1, 0.2, 0.15) if hit_player else Color(1, 0.9, 0.6), 0.25 if hit_player else 0.15)
 
@@ -392,7 +416,7 @@ func health_goal(from: Vector3) -> Vector3:
 	var best := random_waypoint()
 	var bd := INF
 	for pk in pickups:
-		if pk.kind == "health" and pk.available:
+		if (pk.kind == "health" or pk.kind == "medkit") and pk.available:
 			var d: float = from.distance_to(pk.global_position)
 			if d < bd:
 				bd = d

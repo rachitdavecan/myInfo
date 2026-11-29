@@ -13,6 +13,9 @@ var _time := 0.0
 
 var health_bar: ProgressBar
 var fuel_bar: ProgressBar
+var armor_bar: ProgressBar
+var status_label: Label
+var scope_overlay: Control
 var health_label: Label
 var ammo_label: Label
 var weapon_label: Label
@@ -58,8 +61,20 @@ func _ready() -> void:
 	bl.add_child(v)
 	health_label = _label(v, "HEALTH 100", 18)
 	health_bar = _bar(v, RED, 280)
+	armor_bar = _bar(v, Color(0.55, 0.7, 1.0), 280, 8)
 	_label(v, "JETPACK", 14)
 	fuel_bar = _bar(v, Color(0.25, 0.75, 1.0), 280, 12)
+	status_label = _label(v, "", 14)
+	status_label.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
+
+	# scope view: dark mask with a round lens and reticle (2x / 3x / 6x)
+	scope_overlay = Control.new()
+	scope_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scope_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope_overlay.draw.connect(_draw_scope)
+	scope_overlay.visible = false
+	root.add_child(scope_overlay)
+	root.move_child(scope_overlay, 1)
 
 	# bottom-right: weapon + ammo
 	var br := _panel(root, Control.PRESET_BOTTOM_RIGHT, Vector2(-20, -20))
@@ -227,6 +242,31 @@ func _button(parent: Node, text: String, cb: Callable) -> Button:
 	return b
 
 
+func _draw_scope() -> void:
+	var sz := scope_overlay.size
+	var c := sz / 2.0
+	var rad: float = min(sz.x, sz.y) * 0.46
+	var black := Color(0, 0, 0, 0.96)
+	# mask: a very thick ring around the lens hides everything outside it
+	var thick: float = max(sz.x, sz.y) * 1.3
+	scope_overlay.draw_arc(c, rad + thick / 2.0, 0, TAU, 128, black, thick, false)
+	scope_overlay.draw_arc(c, rad, 0, TAU, 128, Color(0.05, 0.05, 0.05), 10.0, true)
+	# reticle
+	var col := Color(0.05, 0.05, 0.05, 0.9)
+	scope_overlay.draw_line(c - Vector2(rad, 0), c - Vector2(12, 0), col, 2.0)
+	scope_overlay.draw_line(c + Vector2(12, 0), c + Vector2(rad, 0), col, 2.0)
+	scope_overlay.draw_line(c - Vector2(0, rad), c - Vector2(0, 12), col, 2.0)
+	scope_overlay.draw_line(c + Vector2(0, 12), c + Vector2(0, rad), col, 2.0)
+	for k in range(1, 6):
+		scope_overlay.draw_line(c + Vector2(-6, k * rad / 7.0), c + Vector2(6, k * rad / 7.0), col, 2.0)
+	scope_overlay.draw_circle(c, 2.5, Color(1, 0.15, 0.1))
+	if player:
+		var z: int = player.zoom_for(player.weapon_index)
+		var t := "%dx" % z
+		scope_overlay.draw_string(ThemeDB.fallback_font, c + Vector2(rad * 0.55, rad * 0.8), t,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(1, 1, 1, 0.9))
+
+
 func _draw_crosshair() -> void:
 	var c := Color(1, 1, 1, 0.9)
 	var gap := 6.0
@@ -382,13 +422,29 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	health_bar.value = player.health
-	health_label.text = "HEALTH %d" % max(0, player.health)
+	health_label.text = "HEALTH %d" % max(0, player.health) + ("   ARMOR %d" % player.armor if player.armor > 0 else "")
+	armor_bar.value = player.armor
+	armor_bar.visible = player.armor > 0
+	status_label.text = ("ENERGY BOOST %ds" % ceil(player.boost_t)) if player.boost_t > 0.0 else ""
+	status_label.visible = player.boost_t > 0.0
+	var scoped: bool = player.is_scoped()
+	if player.pending_node and player.pending_swap != "" and not player.dead:
+		var nm: String = player.pending_swap.substr(2).to_upper()
+		var cur: String = String(player.WEAPONS[player.weapon_index].name).to_upper()
+		center_label.text = "%s  -  %s to swap for your %s" % [nm, "tap TAKE" if Game.touch_mode else "press F", cur]
+	elif center_label.text.contains(" to swap for your "):
+		center_label.text = ""
+	if scope_overlay.visible != scoped:
+		scope_overlay.visible = scoped
+	if scoped:
+		scope_overlay.queue_redraw()
 	fuel_bar.value = player.fuel
 	var wi: int = player.weapon_index
 	var w: Dictionary = player.WEAPONS[wi]
-	weapon_label.text = String(w.name).to_upper() + ("   [1 2 3]" if player.has_weapon[2] else "   [1 2]")
+	var zoom: int = player.zoom_for(wi)
+	weapon_label.text = String(w.name).to_upper() + ("  [%dx]" % zoom if zoom > 1 else "") + "   [1 2 3 / Z scope]"
 	var res: int = player.reserve[wi]
 	ammo_label.text = "%d / %s" % [player.mag[wi], "inf" if res < 0 else str(res)]
 	grenade_label.text = "GRENADES x%d   [G]" % player.grenades
 	reload_label.visible = player.reload_t > 0.0
-	crosshair.visible = not player.dead
+	crosshair.visible = not player.dead and not scoped
