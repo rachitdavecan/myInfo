@@ -37,12 +37,16 @@ func _build_ui() -> void:
 	shade.size.x = 470
 	root.add_child(shade)
 
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	scroll.offset_right = 470
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
 	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	margin.size.x = 470
+	margin.custom_minimum_size.x = 460
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 36)
-	root.add_child(margin)
+		margin.add_theme_constant_override("margin_" + side, 28)
+	scroll.add_child(margin)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -101,6 +105,8 @@ func _build_ui() -> void:
 		help_text = "Left thumb: move (push all the way up to sprint)\nRight thumb: drag to look  -  hold FIRE and drag to aim\nHold JET to jump and fly  -  II pauses"
 	var help := _label(v, help_text, 13)
 	help.modulate = Color(1, 1, 1, 0.75)
+	if Game.touch_mode:
+		_button(v, "CONTROLS & SENSITIVITY", _open_controls, Color(0.3, 0.3, 0.38))
 	_button(v, "QUIT", func(): get_tree().quit(), Color(0.25, 0.08, 0.08))
 
 
@@ -140,6 +146,26 @@ func _button(parent: Node, text: String, cb: Callable, color: Color) -> Button:
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+
+func _open_controls() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.0, 0.01, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var tc = load("res://scripts/touch_controls.gd").new()
+	root.add_child(tc)
+	var ts = load("res://scripts/touch_settings.gd").new()
+	ts.touch = tc
+	ts.closed.connect(layer.queue_free)
+	root.add_child(ts)
 
 
 func _apply() -> void:

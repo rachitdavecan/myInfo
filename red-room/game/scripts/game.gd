@@ -31,7 +31,22 @@ var autotest := ""
 var autotest_seconds := 40.0
 var shots_dir := ""
 var trailer := false             # -- --trailer : bots only + cinematic camera
-var touch_mode := false          # on-screen controls (phones / tablets)
+var touch_mode := false
+
+## Phone control settings (saved to user://controls.cfg).
+## layout: button key -> [x fraction, y fraction, size scale]
+const TOUCH_DEFAULTS := {
+	"opacity": 0.55,
+	"size": 1.0,
+	"look_sens": 1.0,
+	"scope_sens": 0.55,
+	"left_fire": true,
+	"scope_tap": true,
+	"fixed_stick": true,
+	"auto_shoulder": true,
+	"layout": {},
+}
+var touch_cfg := {}          # on-screen controls (phones / tablets)
 
 
 func _ready() -> void:
@@ -55,6 +70,8 @@ func _ready() -> void:
 		call_deferred("start_solo")
 	elif autotest != "":
 		call_deferred("_run_autotest")
+	elif shots_dir != "" and "--camtest" in args:
+		call_deferred("_cam_test")
 	elif shots_dir != "":
 		call_deferred("_take_shots")
 
@@ -63,6 +80,48 @@ func _shot(file: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(shots_dir.path_join(file))
 	print("SHOT ", file)
+
+
+func _cam_test() -> void:
+	bot_count = 0
+	autotest = "shots"
+	start_solo()
+	await get_tree().create_timer(2.5).timeout
+	var world := get_tree().get_first_node_in_group("world")
+	var p = world.players.get_node("1")
+	p.protect_t = 0.0
+	var poses := [
+		["wall_right", Vector3(-41.3, 0.2, 0.0), PI, 0.0, false],
+		["wall_right_aim", Vector3(-41.3, 0.2, 0.0), PI, 0.05, true],
+		["corner", Vector3(-41.3, 0.2, 23.6), PI, 0.0, false],
+		["corner_look_up", Vector3(-41.3, 0.2, 23.6), PI, 1.15, false],
+		["open_look_up", Vector3(-20.0, 0.2, 10.0), 0.5, 1.2, false],
+		["back_to_wall", Vector3(-41.3, 0.2, 5.0), -PI / 2.0, 0.1, false],
+	]
+	for pose in poses:
+		p.position = pose[1]
+		p.velocity = Vector3.ZERO
+		p.yaw = pose[2]
+		p.aim_pitch = pose[3]
+		if pose[4]:
+			Input.action_press("aim")
+		else:
+			Input.action_release("aim")
+		await get_tree().create_timer(1.2).timeout
+		await _shot("cam_%s.png" % pose[0])
+	Input.action_release("aim")
+	if touch_mode:
+		world.hud.toggle_pause()
+		await get_tree().create_timer(0.5).timeout
+		await _shot("pause.png")
+		world.hud._open_controls()
+		await get_tree().create_timer(0.5).timeout
+		await _shot("edit.png")
+		var ts = world.hud.touch.get_parent().get_child(world.hud.touch.get_parent().get_child_count() - 1)
+		ts._more.visible = true
+		await get_tree().create_timer(0.4).timeout
+		await _shot("more.png")
+	get_tree().quit()
 
 
 func _take_shots() -> void:
@@ -112,6 +171,7 @@ func _setup_inputs() -> void:
 	_bind_keys("weapon_3", [KEY_3])
 	_bind_keys("scoreboard", [KEY_TAB])
 	_bind_keys("pause", [KEY_ESCAPE])
+	_bind_keys("shoulder", [KEY_V])
 	_bind_mouse("fire", MOUSE_BUTTON_LEFT)
 	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)
 	_bind_mouse("weapon_next", MOUSE_BUTTON_WHEEL_DOWN)
@@ -151,7 +211,30 @@ func _bind_mouse(action: String, button: MouseButton) -> void:
 
 # ---------------------------------------------------------------- settings
 
+func load_touch_settings() -> void:
+	touch_cfg = TOUCH_DEFAULTS.duplicate(true)
+	var cfg := ConfigFile.new()
+	if cfg.load("user://controls.cfg") != OK:
+		return
+	for k in TOUCH_DEFAULTS:
+		touch_cfg[k] = cfg.get_value("touch", k, touch_cfg[k])
+
+
+func save_touch_settings() -> void:
+	if autotest != "" or trailer:
+		return
+	var cfg := ConfigFile.new()
+	for k in touch_cfg:
+		cfg.set_value("touch", k, touch_cfg[k])
+	cfg.save("user://controls.cfg")
+
+
+func reset_touch_layout() -> void:
+	touch_cfg.layout = {}
+
+
 func load_settings() -> void:
+	load_touch_settings()
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
 		return

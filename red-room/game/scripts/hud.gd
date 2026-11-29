@@ -132,6 +132,8 @@ func _ready() -> void:
 	sens.value_changed.connect(func(x): Game.mouse_sensitivity = x; Game.save_settings())
 	pv.add_child(sens)
 	_button(pv, "RESUME", _resume)
+	if Game.touch_mode:
+		_button(pv, "CONTROLS & SENSITIVITY", _open_controls)
 	_button(pv, "LEAVE TO MENU", func(): Game.leave_to_menu())
 	pause_panel.visible = false
 
@@ -142,18 +144,11 @@ func _ready() -> void:
 	end_panel.visible = false
 
 	if Game.touch_mode:
-		# move the info panels to the top-left, out of the thumbs' way
+		# phones: health/jetpack top-left; ammo lives on the weapon slots
 		bl.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
 		bl.grow_vertical = Control.GROW_DIRECTION_END
 		bl.position = Vector2(16, 16)
-		br.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
-		br.grow_vertical = Control.GROW_DIRECTION_END
-		br.grow_horizontal = Control.GROW_DIRECTION_END
-		br.position = Vector2(16, 150)
-		v2.alignment = BoxContainer.ALIGNMENT_BEGIN
-		for l in [weapon_label, ammo_label, grenade_label]:
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		ammo_label.add_theme_font_size_override("font_size", 26)
+		br.visible = false
 		touch = load("res://scripts/touch_controls.gd").new()
 		touch.hud = self
 		root.add_child(touch)
@@ -335,6 +330,14 @@ func _resume() -> void:
 	pause_panel.visible = false
 	if not Game.touch_mode:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _open_controls() -> void:
+	pause_panel.visible = false
+	var ts = load("res://scripts/touch_settings.gd").new()
+	ts.touch = touch
+	ts.closed.connect(func(): pause_panel.visible = true)
+	touch.get_parent().add_child(ts)
 
 
 func toggle_pause() -> void:

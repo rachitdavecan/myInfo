@@ -71,9 +71,12 @@ var flame: Node3D
 var gun_pivot: Node3D
 var gun_models: Array[Node3D] = []
 var name_label: Label3D
-var cam_yaw_pivot: Node3D
-var spring: SpringArm3D
 var camera: Camera3D
+var shoulder := 1.0          # 1 = right shoulder, -1 = left (V key / touch button)
+var _shoulder_x := 0.7
+var _cam_dist := 3.8
+var _cam_shape: SphereShape3D
+var _hide_self := false
 var jet_sound: AudioStreamPlayer3D
 var hud = null
 var _anim_t := 0.0
@@ -158,20 +161,14 @@ func _apply_colors() -> void:
 
 
 func _setup_camera() -> void:
-	cam_yaw_pivot = Node3D.new()
-	cam_yaw_pivot.position = Vector3(0, 1.65, 0)
-	add_child(cam_yaw_pivot)
-	spring = SpringArm3D.new()
-	spring.position = Vector3(0.75, 0, 0)
-	spring.spring_length = 4.2
-	spring.collision_mask = 1
-	spring.margin = 0.2
-	spring.add_excluded_object(get_rid())
-	cam_yaw_pivot.add_child(spring)
 	camera = Camera3D.new()
 	camera.fov = 75.0
+	camera.near = 0.05
 	camera.current = true
-	spring.add_child(camera)
+	add_child(camera)
+	camera.top_level = true
+	_cam_shape = SphereShape3D.new()
+	_cam_shape.radius = 0.22
 	if Game.autotest == "" and not Game.touch_mode:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -381,7 +378,7 @@ func _shoot(w: Dictionary) -> void:
 	var aim := get_aim_dir()
 	var origin := get_eye()
 	if camera:
-		origin = camera.global_position + aim * camera.global_position.distance_to(get_eye())
+		origin = camera.global_position + aim * max(0.3, camera.global_position.distance_to(get_eye()) - 0.3)
 	var muzzle := get_muzzle()
 	var spread: float = w.spread * (0.5 if (is_local_human() and Input.is_action_pressed("aim")) else 1.0)
 	if not is_on_floor():
@@ -530,6 +527,84 @@ func try_pickup(kind: String) -> bool:
 	return true
 
 
+# ================================================================ camera (local player)
+
+## Free space (metres) from `from` along `dir`, up to `max_d`.
+func _room(from: Vector3, dir: Vector3, max_d: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * max_d, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return from.distance_to(hit.position) if hit else max_d
+
+
+## Third-person camera that never ends up inside walls, floors or the player:
+## - the over-the-shoulder offset shrinks when a wall is beside you and
+##   switches to the other shoulder at corners (like peeking),
+## - a sphere is swept from the shoulder back to the camera spot and the
+##   camera stops before anything solid,
+## - looking up lowers and shortens the camera smoothly instead of digging
+##   into the floor, and your own model is hidden if the camera gets close.
+func _update_camera(delta: float) -> void:
+	var aiming := Input.is_action_pressed("aim") and not dead
+	var right := global_transform.basis.x
+	var pivot := global_position + Vector3(0, 1.6, 0)
+	pivot.y = min(pivot.y, global_position.y + 0.5 + _room(global_position + Vector3(0, 0.5, 0), Vector3.UP, 1.3) - 0.2)
+
+	# shoulder side + offset limited by the wall beside you
+	var side := shoulder
+	var want_off := 0.55 if aiming else 0.7
+	var room_side := _room(pivot, right * side, 1.0)
+	var auto: bool = Game.touch_cfg.get("auto_shoulder", true)
+	if auto and room_side < 0.5:
+		var room_other := _room(pivot, -right * side, 1.0)
+		if room_other > room_side + 0.2:
+			side = -side
+			room_side = room_other
+	var off: float = side * clamp(room_side - 0.3, 0.0, want_off)
+	_shoulder_x = lerp(_shoulder_x, off, 1.0 - exp(-12.0 * delta))
+	var origin := pivot + right * _shoulder_x
+
+	# aim direction and desired camera distance
+	var look_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, aim_pitch)
+	var dir := -look_basis.z
+	# the camera orbits with a limited pitch: looking up only tilts the view,
+	# it doesn't swing the camera under you into the floor
+	var orbit_pitch: float = clamp(aim_pitch, -1.2, 0.3)
+	var orbit_dir := -(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, orbit_pitch)).z
+	var dist := 2.3 if aiming else 3.8
+	var want := origin - orbit_dir * dist
+
+	# sweep a sphere from the shoulder to the wanted spot; stop before walls
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _cam_shape
+	q.transform = Transform3D(Basis(), origin)
+	q.motion = want - origin
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	var frac := 1.0
+	var res := get_world_3d().direct_space_state.cast_motion(q)
+	if res.size() > 0:
+		frac = res[0]
+	var allowed := dist * frac
+	# snap in instantly when blocked, ease back out when free
+	if allowed < _cam_dist:
+		_cam_dist = allowed
+	else:
+		_cam_dist = lerp(_cam_dist, allowed, 1.0 - exp(-6.0 * delta))
+	var cam_pos := origin - orbit_dir * _cam_dist
+	camera.global_transform = Transform3D(look_basis, cam_pos)
+	camera.fov = lerp(camera.fov, 55.0 if aiming else 75.0, 1.0 - exp(-12.0 * delta))
+	# hide yourself when the camera is squeezed against your body or your
+	# body would sit on the aiming line (crosshair)
+	_hide_self = cam_pos.distance_to(pivot) < 1.1 or cam_pos.distance_to(global_position + Vector3(0, 0.9, 0)) < 0.9
+	if not _hide_self:
+		for h in [0.4, 0.9, 1.4, 1.8]:
+			var body := global_position + Vector3(0, h, 0)
+			var along := (body - cam_pos).dot(dir)
+			if along > 0.0 and (cam_pos + dir * along).distance_to(body) < (0.7 if aiming else 0.42):
+				_hide_self = true
+				break
+
+
 # ================================================================ visuals (all peers)
 
 func _process(delta: float) -> void:
@@ -547,14 +622,12 @@ func _process(delta: float) -> void:
 			var look: Vector2 = hud.touch.consume_look()
 			yaw -= look.x
 			aim_pitch = clamp(aim_pitch - look.y, -1.35, 1.25)
-		cam_yaw_pivot.rotation.y = 0.0
-		spring.rotation.x = aim_pitch
-		var aiming := Input.is_action_pressed("aim") and not dead
-		spring.spring_length = lerp(spring.spring_length, 2.4 if aiming else 4.2, 1.0 - exp(-12.0 * delta))
-		camera.fov = lerp(camera.fov, 55.0 if aiming else 75.0, 1.0 - exp(-12.0 * delta))
+		if Input.is_action_just_pressed("shoulder") and not hud.is_paused():
+			shoulder = -shoulder
+		_update_camera(delta)
 
-	model.visible = not dead
-	if protected and not dead:
+	model.visible = not dead and not _hide_self
+	if protected and not dead and not _hide_self:
 		model.visible = int(Time.get_ticks_msec() / 90) % 2 == 0
 	if not is_local_human():
 		name_label.text = "%s" % display_name

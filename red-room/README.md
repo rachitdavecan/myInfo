@@ -21,12 +21,23 @@ iPhone isn't supported. Apple only allows apps built on a Mac with Xcode and a p
 
 PC and Android players **can play together** in the same match on the same Wi-Fi (see Multiplayer below).
 
-### Touch controls (phone)
-- **Left thumb:** a joystick appears wherever you touch. Push it all the way up to sprint.
-- **Right thumb:** drag anywhere to look around. You can also hold **FIRE** and drag to aim while shooting.
-- **JET:** tap to jump, hold to fly.
-- **NADE** throws a grenade, **R** reloads, **SWAP** changes weapon and **ZOOM** steadies your aim.
-- **II** (top) pauses and **TAB** shows the scores. The phone's back button also pauses.
+### Touch controls (phone): PUBG-style
+- **Joystick (left):** move. **Slide your thumb up past the stick onto RUN** to lock sprint (auto-run), and tap the stick to stop.
+- **Right side:** drag anywhere to look around. **Hold FIRE and drag** to aim while shooting.
+- **Left FIRE** button (top-left) for shooting with your left thumb. It can be turned off.
+- **SCOPE:** tap to zoom in and tap again to zoom out. You can change it to hold.
+- **JUMP:** tap to jump, hold to fly with the jetpack.
+- **NADE** (shows grenades left), **R** reload, **L|R** switch shoulder.
+- **Weapon slots** (bottom center): tap Pistol / Rifle / Shotgun. Each slot shows its ammo.
+- **II** pauses, **TAB** shows scores, and the phone's back button also pauses.
+
+**Customize:** go to Pause → **CONTROLS & SENSITIVITY** (or the same button on the main menu).
+- Drag any button to move it. Tap a button and use the size slider to resize it. Use the opacity slider to make buttons more or less see-through.
+- **MORE** has camera look sensitivity, scope sensitivity, all-buttons size, and switches for left fire, tap/hold scope, fixed/floating joystick and auto shoulder switch.
+- **RESET** restores the defaults and **DONE** saves. Settings are kept on the phone.
+
+### Camera
+The camera never goes inside walls. Near a wall it pulls in and switches to your other shoulder, so you can peek around corners. Looking up tilts the view instead of swinging the camera under you. When the camera is squeezed close, or your body would cover the crosshair while aiming, your character is hidden. On PC, **V** switches shoulders.
 
 To rebuild these files yourself, see "Making your own .exe / .apk" below.
 
