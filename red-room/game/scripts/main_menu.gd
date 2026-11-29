@@ -1,0 +1,161 @@
+extends Node3D
+## Main menu: the arena slowly orbits in the background, UI on top.
+
+@onready var cam: Camera3D = $Camera3D
+var _t := 0.0
+var name_edit: LineEdit
+var ip_edit: LineEdit
+var bots_spin: SpinBox
+var host_bots_spin: SpinBox
+var diff_opt: OptionButton
+var msg_label: Label
+
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.build_environment(self, $Map)
+	_build_ui()
+
+
+func _process(delta: float) -> void:
+	_t += delta * 0.06
+	cam.position = Vector3(sin(_t) * 30.0, 20.0, cos(_t) * 17.0)
+	cam.look_at(Vector3(0, 6, 0))
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(root)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.0, 0.01, 0.55)
+	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	shade.custom_minimum_size = Vector2(470, 0)
+	shade.size.x = 470
+	root.add_child(shade)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	margin.size.x = 470
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 36)
+	root.add_child(margin)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	margin.add_child(v)
+
+	var title := _label(v, "RED ROOM", 64)
+	title.add_theme_color_override("font_color", Color(1.0, 0.25, 0.18))
+	title.add_theme_constant_override("outline_size", 12)
+	title.add_theme_color_override("font_outline_color", Color(0.15, 0.0, 0.0))
+	_label(v, "Jetpack arena shooter", 18).modulate = Color(1, 0.85, 0.75)
+	v.add_child(_spacer(8))
+
+	_label(v, "Your name", 14)
+	name_edit = LineEdit.new()
+	name_edit.text = Game.player_name
+	name_edit.max_length = 16
+	v.add_child(name_edit)
+
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	_label(row, "Bots (solo)", 14).custom_minimum_size.x = 110
+	bots_spin = _spin(row, 0, 11, Game.bot_count)
+	_label(row, "  Difficulty", 14)
+	diff_opt = OptionButton.new()
+	for d in ["Easy", "Normal", "Hard"]:
+		diff_opt.add_item(d)
+	diff_opt.selected = Game.bot_difficulty
+	row.add_child(diff_opt)
+
+	_button(v, "PLAY SOLO  (vs bots)", _on_solo, Color(0.8, 0.14, 0.1))
+	v.add_child(_spacer(6))
+
+	_label(v, "MULTIPLAYER  (LAN / online, port %d)" % Game.PORT, 16).modulate = Color(1, 0.7, 0.6)
+	var row2 := HBoxContainer.new()
+	v.add_child(row2)
+	_label(row2, "Bots when hosting", 14).custom_minimum_size.x = 160
+	host_bots_spin = _spin(row2, 0, 10, Game.host_bots)
+	_button(v, "HOST GAME", _on_host, Color(0.55, 0.1, 0.1))
+	var row3 := HBoxContainer.new()
+	v.add_child(row3)
+	ip_edit = LineEdit.new()
+	ip_edit.text = Game.join_address
+	ip_edit.placeholder_text = "Host IP, e.g. 192.168.1.5"
+	ip_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row3.add_child(ip_edit)
+	var jb := _button(row3, "JOIN", _on_join, Color(0.55, 0.1, 0.1))
+	jb.custom_minimum_size.x = 110
+
+	msg_label = _label(v, Game.last_message, 14)
+	msg_label.modulate = Color(1, 0.75, 0.4)
+	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(_spacer(6))
+
+	var help := _label(v, "WASD move  -  Mouse aim  -  Left click shoot\nSpace jump / hold to JETPACK  -  Shift sprint\nRight click zoom  -  R reload  -  1 2 3 / wheel weapons\nG grenade  -  Tab scores  -  Esc menu", 13)
+	help.modulate = Color(1, 1, 1, 0.75)
+	_button(v, "QUIT", func(): get_tree().quit(), Color(0.25, 0.08, 0.08))
+
+
+func _spacer(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = h
+	return c
+
+
+func _label(parent: Node, text: String, size: int) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	parent.add_child(l)
+	return l
+
+
+func _spin(parent: Node, lo: int, hi: int, val: int) -> SpinBox:
+	var s := SpinBox.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.value = val
+	parent.add_child(s)
+	return s
+
+
+func _button(parent: Node, text: String, cb: Callable, color: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 46)
+	b.add_theme_font_size_override("font_size", 18)
+	for state in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = color.lightened(0.15 if state == "hover" else (-0.1 if state == "pressed" else 0.0))
+		sb.set_corner_radius_all(8)
+		b.add_theme_stylebox_override(state, sb)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+func _apply() -> void:
+	Game.player_name = name_edit.text.strip_edges() if name_edit.text.strip_edges() != "" else "Player"
+	Game.bot_count = int(bots_spin.value)
+	Game.host_bots = int(host_bots_spin.value)
+	Game.bot_difficulty = diff_opt.selected
+
+
+func _on_solo() -> void:
+	_apply()
+	Game.start_solo()
+
+
+func _on_host() -> void:
+	_apply()
+	Game.start_host()
+
+
+func _on_join() -> void:
+	_apply()
+	Game.start_join(ip_edit.text)

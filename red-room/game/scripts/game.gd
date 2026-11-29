@@ -1,0 +1,262 @@
+extends Node
+## Global game manager (autoload "Game").
+## Holds settings, input bindings, network mode and shared helpers.
+
+const PORT := 7777
+const MAX_PLAYERS := 12
+const SETTINGS_PATH := "user://settings.cfg"
+
+enum Mode { SOLO, HOST, JOIN }
+
+const PLAYER_COLORS: Array[Color] = [
+	Color(0.90, 0.16, 0.12), Color(0.16, 0.45, 0.95), Color(0.20, 0.80, 0.28),
+	Color(0.97, 0.80, 0.12), Color(0.68, 0.28, 0.92), Color(1.00, 0.52, 0.10),
+	Color(0.10, 0.82, 0.85), Color(0.95, 0.95, 0.95), Color(0.98, 0.42, 0.70),
+	Color(0.35, 0.35, 0.38), Color(0.55, 0.33, 0.12), Color(0.60, 1.00, 0.40),
+]
+
+var mode: Mode = Mode.SOLO
+var player_name := "Player"
+var bot_count := 5
+var bot_difficulty := 1          # 0 easy, 1 normal, 2 hard
+var host_bots := 3
+var join_address := "127.0.0.1"
+var match_minutes := 5
+var kill_limit := 25
+var mouse_sensitivity := 0.0025
+var last_message := ""           # shown on the main menu (errors etc.)
+
+# test hooks (command line: -- --autotest / --autohost / --autojoin)
+var autotest := ""
+var autotest_seconds := 40.0
+var shots_dir := ""
+
+
+func _ready() -> void:
+	_setup_inputs()
+	load_settings()
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a in ["--autotest", "--autohost", "--autojoin"]:
+			autotest = a.trim_prefix("--")
+		elif a.begins_with("--shots="):
+			shots_dir = a.get_slice("=", 1)
+		elif a.begins_with("--seconds="):
+			autotest_seconds = float(a.get_slice("=", 1))
+	if autotest != "":
+		call_deferred("_run_autotest")
+	elif shots_dir != "":
+		call_deferred("_take_shots")
+
+
+func _shot(file: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(shots_dir.path_join(file))
+	print("SHOT ", file)
+
+
+func _take_shots() -> void:
+	await get_tree().create_timer(3.0).timeout
+	await _shot("menu.png")
+	bot_count = 6
+	autotest = "shots"
+	start_solo()
+	for i in 3:
+		await get_tree().create_timer(5.0).timeout
+		await _shot("game_%d.png" % i)
+	get_tree().quit()
+
+
+func _run_autotest() -> void:
+	match autotest:
+		"autotest":
+			bot_count = 6
+			start_solo()
+		"autohost":
+			host_bots = 2
+			start_host()
+		"autojoin":
+			player_name = "Joiner"
+			start_join("127.0.0.1")
+	await get_tree().create_timer(autotest_seconds).timeout
+	var world := get_tree().get_first_node_in_group("world")
+	if world:
+		print("AUTOTEST scores: ", world.scores)
+		print("AUTOTEST players: ", world.get_node("Players").get_children().map(func(p): return p.name))
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- inputs
+
+func _setup_inputs() -> void:
+	_bind_keys("move_forward", [KEY_W, KEY_UP])
+	_bind_keys("move_back", [KEY_S, KEY_DOWN])
+	_bind_keys("move_left", [KEY_A, KEY_LEFT])
+	_bind_keys("move_right", [KEY_D, KEY_RIGHT])
+	_bind_keys("jump", [KEY_SPACE])
+	_bind_keys("sprint", [KEY_SHIFT])
+	_bind_keys("reload", [KEY_R])
+	_bind_keys("grenade", [KEY_G])
+	_bind_keys("weapon_1", [KEY_1])
+	_bind_keys("weapon_2", [KEY_2])
+	_bind_keys("weapon_3", [KEY_3])
+	_bind_keys("scoreboard", [KEY_TAB])
+	_bind_keys("pause", [KEY_ESCAPE])
+	_bind_mouse("fire", MOUSE_BUTTON_LEFT)
+	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)
+	_bind_mouse("weapon_next", MOUSE_BUTTON_WHEEL_DOWN)
+	_bind_mouse("weapon_prev", MOUSE_BUTTON_WHEEL_UP)
+	_bind_keys("weapon_next", [KEY_Q])
+
+
+func _ensure_action(action: String) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+
+
+func _bind_keys(action: String, keys: Array) -> void:
+	_ensure_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+
+
+func _bind_mouse(action: String, button: MouseButton) -> void:
+	_ensure_action(action)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	InputMap.action_add_event(action, ev)
+
+
+# ---------------------------------------------------------------- settings
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	player_name = cfg.get_value("player", "name", player_name)
+	bot_count = cfg.get_value("game", "bots", bot_count)
+	host_bots = cfg.get_value("game", "host_bots", host_bots)
+	bot_difficulty = cfg.get_value("game", "difficulty", bot_difficulty)
+	join_address = cfg.get_value("net", "address", join_address)
+	mouse_sensitivity = cfg.get_value("player", "sensitivity", mouse_sensitivity)
+
+
+func save_settings() -> void:
+	if autotest != "" or shots_dir != "":
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("player", "name", player_name)
+	cfg.set_value("player", "sensitivity", mouse_sensitivity)
+	cfg.set_value("game", "bots", bot_count)
+	cfg.set_value("game", "host_bots", host_bots)
+	cfg.set_value("game", "difficulty", bot_difficulty)
+	cfg.set_value("net", "address", join_address)
+	cfg.save(SETTINGS_PATH)
+
+
+# ---------------------------------------------------------------- flow
+
+func start_solo() -> void:
+	mode = Mode.SOLO
+	_go_to_world()
+
+
+func start_host() -> void:
+	mode = Mode.HOST
+	_go_to_world()
+
+
+func start_join(address: String) -> void:
+	mode = Mode.JOIN
+	join_address = address.strip_edges()
+	if join_address == "":
+		join_address = "127.0.0.1"
+	_go_to_world()
+
+
+func _go_to_world() -> void:
+	last_message = ""
+	save_settings()
+	get_tree().change_scene_to_file("res://scenes/world.tscn")
+
+
+func leave_to_menu(message := "") -> void:
+	last_message = message
+	var peer := multiplayer.multiplayer_peer
+	if peer and not (peer is OfflineMultiplayerPeer):
+		peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if autotest != "":
+		print("AUTOTEST left to menu: ", message)
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+func local_ipv4_addresses() -> PackedStringArray:
+	var out := PackedStringArray()
+	for a in IP.get_local_addresses():
+		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
+			out.append(a)
+	return out
+
+
+# ---------------------------------------------------------------- visuals
+
+## Adds sky, ambient light, sun and red lamp lights to `parent`.
+## `markers` is the imported map scene (used to find Lamp_xx nodes).
+func build_environment(parent: Node, markers: Node) -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.16, 0.12, 0.2)
+	sky_mat.sky_horizon_color = Color(0.75, 0.5, 0.42)
+	sky_mat.ground_horizon_color = Color(0.6, 0.3, 0.22)
+	sky_mat.ground_bottom_color = Color(0.2, 0.08, 0.06)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.78, 0.74, 0.76)
+	env.ambient_light_energy = 0.45
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.9
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.05
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.5, 0.35, 0.32)
+	env.fog_density = 0.0025
+	var we := WorldEnvironment.new()
+	we.environment = env
+	parent.add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.9, 0.78)
+	sun.light_energy = 0.95
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 120.0
+	sun.rotation_degrees = Vector3(-55, 35, 0)
+	parent.add_child(sun)
+
+	if markers:
+		for n in markers.find_children("Lamp_*", "", true, false):
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.35, 0.25)
+			l.light_energy = 0.7
+			l.omni_range = 12.0
+			l.position = (n as Node3D).global_position if n.is_inside_tree() else (n as Node3D).position
+			parent.add_child(l)
+
+
+func make_flat_material(color: Color, emission := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.85
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emission
+	return m
