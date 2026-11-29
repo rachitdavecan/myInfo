@@ -11,8 +11,8 @@ const BAR := 4.0 * 60.0 / BPM             # 1.875 s
 const LENGTH_BARS := 16                   # 30 s reel
 
 # shot for each bar of the reel (after the 2-bar intro)
-const SHOTS := ["chase", "fly", "side", "orbit", "chase", "low", "orbit", "chase",
-	"side", "fly", "top", "chase", "orbit", "top"]
+const SHOTS := ["chase", "fly", "side", "orbit", "chase", "low", "side", "chase",
+	"orbit", "fly", "chase", "side", "orbit", "chase"]
 
 var world: Node
 var cam: Camera3D
@@ -86,7 +86,9 @@ func _pick_focus() -> Node3D:
 	for p in _bots():
 		var s := randf() * 2.0
 		if p.brain and p.brain.target and p.brain.target_visible:
-			s += 10.0 - min(p.global_position.distance_to(p.brain.target.global_position), 40.0) * 0.15
+			s += 12.0 - min(p.global_position.distance_to(p.brain.target.global_position), 40.0) * 0.25
+		else:
+			s -= 6.0
 		if p.jetting or p.global_position.y > 4.0:
 			s += 3.0 if shot == "fly" else 1.0
 		if p == focus:
@@ -123,7 +125,10 @@ func _desired() -> Array:
 	var enemy: Vector3 = head + fwd * 8.0
 	if focus.brain and focus.brain.target and is_instance_valid(focus.brain.target):
 		enemy = focus.brain.target.global_position + Vector3(0, 1.2, 0)
-	match shot:
+	var mode := shot
+	if mode == "fly" and not (focus.jetting or focus.net_vel.y > 1.0 or fp.y > 2.0):
+		mode = "chase"
+	match mode:
 		"chase":
 			return [fp + right * 0.9 + Vector3.UP * 2.2 - fwd * 3.6, head.lerp(enemy, 0.5)]
 		"side":
@@ -131,7 +136,7 @@ func _desired() -> Array:
 		"fly":
 			return [fp - fwd * 2.5 + right * 2.0 * _side + Vector3(0, -1.2, 0), head + Vector3(0, 1.5, 0)]
 		"low":
-			return [fp + fwd * 3.0 + right * 1.5 + Vector3(0, 0.4, 0), head]
+			return [fp + fwd * 3.2 + right * 1.6 + Vector3(0, 0.9, 0), head]
 		"orbit":
 			var a := shot_t * 0.55 * _orbit_dir + yaw
 			var mid := head.lerp(enemy, 0.35)
@@ -146,14 +151,14 @@ func _update_camera(_t: float) -> void:
 	var d := _desired()
 	var p: Vector3 = d[0]
 	var look: Vector3 = d[1]
-	# keep the camera out of walls: pull it in toward the subject
-	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(look, p, 1)
-	var hit := space.intersect_ray(q)
-	if hit:
-		p = hit.position + (look - p).normalized() * 0.4
 	var s := 0.12 if shot != "intro" else 0.5
 	_cur_pos = _cur_pos.lerp(p, s)
 	_cur_look = _cur_look.lerp(look, s * 1.3)
+	# keep the (smoothed) camera out of walls: pull it in toward the subject
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(_cur_look, _cur_pos, 1)
+	var hit := space.intersect_ray(q)
+	if hit:
+		_cur_pos = hit.position + (_cur_look - _cur_pos).normalized() * 0.8
 	if _cur_pos.distance_to(_cur_look) > 0.2:
 		cam.look_at_from_position(_cur_pos, _cur_look, Vector3.UP)

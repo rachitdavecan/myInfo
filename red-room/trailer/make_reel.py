@@ -39,7 +39,7 @@ def fade_alpha(a, b, fin=0.18, fout=0.18):
 
 def text(txt, a, b, y, size, font=ANTON, color="white", border=7, bcolor="0x5a0606", box=None, pop=True):
     """drawtext with fade in/out; `pop` makes it grow slightly as it appears."""
-    fs = f"{size}*(1+0.18*max(0,1-(t-{a})/0.15))" if pop else str(size)
+    fs = f"{size}*(1+0.18*min(1,max(0,1-(t-{a})/0.15)))" if pop else str(size)
     f = (f"drawtext=fontfile='{font}':text='{esc(txt)}':fontsize='{fs}':fontcolor={color}"
          f":x=(w-text_w)/2:y={y}-text_h/2:borderw={border}:bordercolor={bcolor}"
          f":shadowx=0:shadowy=6:shadowcolor=black@0.45:alpha='{fade_alpha(a, b)}'")
@@ -54,8 +54,7 @@ def flash(at, color="white", length=0.12, strength=0.75):
 
 
 filters = [
-    f"trim=start={PREROLL}:duration={LENGTH}", "setpts=PTS-STARTPTS",
-    "scale=1080:1920:flags=lanczos", "fps=30",
+    "setpts=PTS-STARTPTS", "scale=1080:1920:flags=lanczos", "fps=30",
     "eq=contrast=1.08:saturation=1.18:brightness=0.01", "vignette=PI/5",
 ]
 # beat flashes on the drops, small red flashes on some bar lines
@@ -84,7 +83,8 @@ for i, (txt, start) in enumerate(features):
 
 # end card
 filters += [
-    f"drawbox=x=0:y=0:w=iw:h=ih:color=black@0.55:t=fill:enable='gte(t,{DROP2})'",
+    f"boxblur=10:2:enable='gte(t,{DROP2})'",
+    f"eq=brightness=-0.18:contrast=0.9:saturation=1.1:enable='gte(t,{DROP2})'",
     text("RED ROOM", DROP2 + 0.02, LENGTH + 1, 640, 230),
     text("FREE DOWNLOAD", DROP2 + BAR, LENGTH + 1, 880, 96, color="white", box="0xc8241c", border=0),
     text("LINK IN BIO", DROP2 + 2 * BAR, LENGTH + 1, 1060, 72, font=POPPINS, border=4),
@@ -98,7 +98,7 @@ has_audio = bool(subprocess.run(
     ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", GAMEPLAY],
     capture_output=True, text=True).stdout.strip())
 if has_audio:
-    af = (f"[0:a]atrim=start={PREROLL}:duration={LENGTH},asetpts=PTS-STARTPTS,"
+    af = (f"[0:a]asetpts=PTS-STARTPTS,"
           f"highpass=f=120,volume=0.45[g];"
           f"[1:a]atrim=duration={LENGTH},volume=1.0[m];"
           f"[m][g]amix=inputs=2:duration=first:normalize=0,"
@@ -107,9 +107,10 @@ else:
     af = (f"[1:a]atrim=duration={LENGTH},loudnorm=I=-14:TP=-1.0:LRA=9,"
           f"afade=t=out:st={LENGTH - 0.8}:d=0.8[a]")
 
-cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", GAMEPLAY, "-i", MUSIC,
+cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+       "-ss", str(PREROLL), "-t", str(LENGTH), "-i", GAMEPLAY, "-i", MUSIC,
        "-filter_complex", f"[0:v]{vf}[v];{af}", "-map", "[v]", "-map", "[a]",
-       "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p",
+       "-c:v", "libx264", "-preset", "medium", "-threads", "3", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p",
        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", OUT]
 subprocess.run(cmd, check=True)
 print("wrote", OUT)
