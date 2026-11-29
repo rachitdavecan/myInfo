@@ -90,7 +90,14 @@ func _spawn_pickups() -> void:
 
 func _start_server() -> void:
 	time_left = Game.match_minutes * 60.0
-	_add_player(1, Game.player_name)
+	if Game.trailer:
+		hud.visible = false
+		var d := Node3D.new()
+		d.name = "Director"
+		d.set_script(load("res://scripts/trailer_director.gd"))
+		add_child(d)
+	else:
+		_add_player(1, Game.player_name)
 	var n_bots := Game.bot_count if Game.mode == Game.Mode.SOLO else Game.host_bots
 	for i in n_bots:
 		_add_bot(i)
@@ -295,6 +302,9 @@ func pickup_taken(index: int) -> void:
 
 
 func explosion_fx(pos: Vector3) -> void:
+	var director := get_node_or_null("Director")
+	if director:
+		director.notify_explosion(pos)
 	_flash(pos, Color(1, 0.5, 0.2), 8.0, 0.25)
 	_puff(pos, Color(1, 0.55, 0.15), 3.2, 0.45)
 	_puff(pos, Color(0.25, 0.2, 0.2), 4.2, 0.8)

@@ -30,6 +30,7 @@ var last_message := ""           # shown on the main menu (errors etc.)
 var autotest := ""
 var autotest_seconds := 40.0
 var shots_dir := ""
+var trailer := false             # -- --trailer : bots only + cinematic camera
 var touch_mode := false          # on-screen controls (phones / tablets)
 
 
@@ -47,7 +48,12 @@ func _ready() -> void:
 			shots_dir = a.get_slice("=", 1)
 		elif a.begins_with("--seconds="):
 			autotest_seconds = float(a.get_slice("=", 1))
-	if autotest != "":
+	if "--trailer" in args:
+		trailer = true
+		bot_count = 8
+		bot_difficulty = 1
+		call_deferred("start_solo")
+	elif autotest != "":
 		call_deferred("_run_autotest")
 	elif shots_dir != "":
 		call_deferred("_take_shots")
@@ -158,7 +164,7 @@ func load_settings() -> void:
 
 
 func save_settings() -> void:
-	if autotest != "" or shots_dir != "":
+	if autotest != "" or shots_dir != "" or trailer:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "name", player_name)
