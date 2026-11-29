@@ -2,8 +2,8 @@
 
 | File | What it is |
 |---|---|
-| `red_room_reel.mp4` | The 30 s reel: 1080×1920, 30 fps, H.264 with AAC audio at about -14 LUFS (Instagram's loudness) |
-| `red_room_cover.jpg` | Cover image (1080×1920). The title sits in the middle so the square grid crop still shows it |
+| `../export/red_room_reel.mp4` (not in git, sent separately) | The 30 s reel: 1080×1920, 30 fps, H.264 with AAC audio at about -14 LUFS (Instagram's loudness) |
+| `../docs/reel_cover.jpg` | Cover image (1080×1920). The title sits in the middle so the square grid crop still shows it |
 | `make_music.py` | Synthesizes the original 128 BPM soundtrack (no samples, so it's copyright-free) |
 | `make_reel.py` | Cuts the gameplay recording, adds text and beat flashes, and mixes the music with game sounds |
 | `../game/scripts/trailer_director.gd` | The in-game cinematic camera (`-- --trailer`) that recorded the gameplay |
