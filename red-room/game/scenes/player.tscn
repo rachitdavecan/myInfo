@@ -1,0 +1,59 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/character.glb" id="2_model"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
+radius = 0.4
+height = 1.9
+
+[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_1"]
+properties/0/path = NodePath(".:net_pos")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:net_yaw")
+properties/1/spawn = true
+properties/1/replication_mode = 1
+properties/2/path = NodePath(".:net_vel")
+properties/2/spawn = false
+properties/2/replication_mode = 1
+properties/3/path = NodePath(".:aim_pitch")
+properties/3/spawn = false
+properties/3/replication_mode = 1
+properties/4/path = NodePath(".:jetting")
+properties/4/spawn = false
+properties/4/replication_mode = 1
+properties/5/path = NodePath(".:health")
+properties/5/spawn = true
+properties/5/replication_mode = 2
+properties/6/path = NodePath(".:weapon_index")
+properties/6/spawn = true
+properties/6/replication_mode = 2
+properties/7/path = NodePath(".:dead")
+properties/7/spawn = true
+properties/7/replication_mode = 2
+properties/8/path = NodePath(".:protected")
+properties/8/spawn = true
+properties/8/replication_mode = 2
+properties/9/path = NodePath(".:display_name")
+properties/9/spawn = true
+properties/9/replication_mode = 2
+properties/10/path = NodePath(".:color_index")
+properties/10/spawn = true
+properties/10/replication_mode = 2
+properties/11/path = NodePath(".:scope_vis")
+properties/11/spawn = true
+properties/11/replication_mode = 2
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+script = ExtResource("1_script")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="."]
+replication_config = SubResource("SceneReplicationConfig_1")
