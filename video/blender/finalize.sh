@@ -17,6 +17,7 @@ ENC="-c:v libx264 -preset slow -crf 14 -pix_fmt yuv420p -r 24"
 need="00 01 02 03 04 05 06 07 08 09 10 11 12 15 16 17 18 19"
 for n in $need; do [ -f "chunks/chunk_$n.mp4" ] || { echo "missing chunk_$n.mp4"; exit 1; }; done
 for n in 0 1 2 3; do [ -f "chunks/fight_$n.mp4" ] || { echo "missing fight_$n.mp4"; exit 1; }; done
+[ -f chunks/fix_5b.mp4 ] || { echo "missing fix_5b.mp4"; exit 1; }
 
 # chunk_12 = frames 2737-2964 -> keep the first 144 (2737-2880)
 ffmpeg -y -loglevel error -i chunks/chunk_12.mp4 -vf "select='lt(n,144)',setpts=N/24/TB" $ENC build/c12_cut.mp4
@@ -24,7 +25,11 @@ ffmpeg -y -loglevel error -i chunks/chunk_12.mp4 -vf "select='lt(n,144)',setpts=
 ffmpeg -y -loglevel error -i chunks/chunk_15.mp4 -vf "select='gte(n,55)',setpts=N/24/TB" $ENC build/c15_cut.mp4
 
 {
-  for n in 00 01 02 03 04 05 06 07 08 09 10 11; do echo "file '$(pwd)/chunks/chunk_$n.mp4'"; done
+  for n in 00 01 02 03 04 05 06 07 08 09 10 11; do
+    echo "file '$(pwd)/chunks/chunk_$n.mp4'"
+    # chunk_05 was pushed with only frames 1141-1294; fix_5b holds 1295-1368
+    if [ "$n" = 05 ]; then echo "file '$(pwd)/chunks/fix_5b.mp4'"; fi
+  done
   echo "file '$(pwd)/build/c12_cut.mp4'"
   for n in 0 1 2 3; do echo "file '$(pwd)/chunks/fight_$n.mp4'"; done
   echo "file '$(pwd)/build/c15_cut.mp4'"
@@ -35,6 +40,7 @@ ffmpeg -y -loglevel error -i chunks/chunk_15.mp4 -vf "select='gte(n,55)',setpts=
 
 ffmpeg -y -f concat -safe 0 -i build/list.txt -f concat -safe 0 -i build/overlay/overlay.txt -i "$AUDIO" \
   -filter_complex "[0:v]setpts=N/24/TB,scale=1920:1080:flags=lanczos,unsharp=5:5:0.6[bg];[1:v]format=rgba,fps=24[o];[bg][o]overlay=0:0:eof_action=pass,format=yuv420p[v]" \
-  -map "[v]" -map 2:a -c:v libx264 -preset slow -crf 18 -r 24 \
+  -map "[v]" -map 2:a -c:v libx264 -preset slow -crf 19 -maxrate 3600k -bufsize 7200k -r 24 \
   -c:a aac -b:a 256k -shortest -movflags +faststart "$OUT"
-echo "DONE $OUT"
+frames=$(ffprobe -v error -count_packets -select_streams v -show_entries stream=nb_read_packets -of csv=p=0 "$OUT")
+echo "DONE $OUT ($frames frames, expect 4560)"
