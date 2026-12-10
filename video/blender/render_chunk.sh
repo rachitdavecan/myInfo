@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Render one chunk of the Blender "Om Namah Shivaya" video and push it to the shared branch.
-# usage: bash video/blender/render_chunk.sh CHUNK_ID START_FRAME END_FRAME
+# usage: [SCENE=build_fight.py NAME=fight] bash video/blender/render_chunk.sh CHUNK_ID START_FRAME END_FRAME
 # Safe to re-run: frames already rendered are skipped, and an existing chunk file is pushed as-is.
 set -euo pipefail
 CHUNK=$1
@@ -9,7 +9,9 @@ END=$3
 BRANCH=claude/dreamy-franklin-xvbmb3
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 WORK=${WORK:-$HOME/blender_work}
-OUT=$REPO/video/blender/chunks/chunk_${CHUNK}.mp4
+SCENE=${SCENE:-build_scene.py}
+NAME=${NAME:-chunk}
+OUT=$REPO/video/blender/chunks/${NAME}_${CHUNK}.mp4
 VER=4.5.17
 mkdir -p "$WORK" "$REPO/video/blender/chunks"
 cd "$WORK"
@@ -25,7 +27,7 @@ if [ ! -f "$OUT" ]; then
   B="$WORK/blender-$VER-linux-x64/blender"
 
   echo "[chunk $CHUNK] building scene"
-  "$B" -b -P "$REPO/video/blender/build_scene.py" -- "$REPO/video/blender/take3_timing.json" "$WORK/scene.blend" \
+  "$B" -b -P "$REPO/video/blender/$SCENE" -- "$REPO/video/blender/take3_timing.json" "$WORK/scene.blend" \
        --res 1280x720 --samples 16 2>&1 | grep -E "SCENE SAVED|Error|Traceback" || true
 
   echo "[chunk $CHUNK] rendering frames $START-$END"
@@ -41,8 +43,8 @@ if [ ! -f "$OUT" ]; then
 fi
 
 cd "$REPO"
-git add "video/blender/chunks/chunk_${CHUNK}.mp4"
-git commit -q -m "Add Blender render chunk ${CHUNK} (frames ${START}-${END})" || true
+git add "video/blender/chunks/${NAME}_${CHUNK}.mp4"
+git commit -q -m "Add Blender render ${NAME} ${CHUNK} (frames ${START}-${END})" || true
 for i in 1 2 3 4 5 6 7 8 9 10; do
   if git pull -q --rebase origin "$BRANCH" && git push -q origin "HEAD:$BRANCH"; then
     echo "[chunk $CHUNK] PUSHED"; exit 0
