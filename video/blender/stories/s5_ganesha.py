@@ -41,7 +41,7 @@ sun.rotation_euler = (math.radians(58), 0, math.radians(-35)); sc.collection.obj
 moonfill = bpy.data.objects.new("Fill", bpy.data.lights.new("Fill", "AREA"))
 moonfill.data.energy = 900; moonfill.data.size = 8; moonfill.data.color = (0.6, 0.7, 1.0)
 moonfill.location = (-8, -10, 7); moonfill.rotation_euler = (math.radians(60), 0, math.radians(-40))
-sc.collection.objects.link(moonfill)
+sc.collection.objects.link(moonfill); moonfill.visible_camera = False
 
 # ---------------- cast
 shiva = K.shiva(x=0, y=-12)

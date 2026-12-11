@@ -219,3 +219,189 @@ def hold(ch, prop, bone="hand_r", loc=(0.0, 0.08, 0.03), rot=(0, 0, 0), grip=0.3
     prop.location = loc
     prop.rotation_euler = rot
     return prop
+
+
+# ---------------------------------------------------------------- more cast for stories 1-4, 6
+def _mukut(ch, name, scale=1.0, jewel=(0.7, 0.02, 0.03)):
+    """Gold crown on the head."""
+    top, fore = _head_metrics(ch)
+    gold = C.mat_gold()
+    parts = []
+    base = C.prim("cyl", name + "_band", vertices=24, radius=0.085 * scale, depth=0.04 * scale,
+                  location=(fore.x, fore.y + 0.085, top - 0.05))
+    base.scale = (1, 1.1, 1)
+    cone = C.prim("cone", name + "_spire", vertices=16, radius1=0.07 * scale, radius2=0.012 * scale,
+                  depth=0.12 * scale, location=(fore.x, fore.y + 0.085, top + 0.02))
+    gem = C.prim("sphere", name + "_gem", segments=12, ring_count=8, radius=0.012 * scale,
+                 location=(fore.x, fore.y + 0.0 - 0.005, top - 0.05))
+    for o in (base, cone):
+        o.data.materials.append(gold)
+    gem.data.materials.append(C.mat(name + "_jewel", jewel, 0.05, coat=1.0))
+    m = C.join([base, cone, gem], name)
+    bpy.context.view_layer.update(); C.parent_keep(m, ch["rig"], "head"); ch["parts"].append(m)
+    return m
+
+
+def _necklace(ch, name, radii=(0.08,), m=None, flowers=False):
+    m = m or C.mat_gold()
+    nk = ch["rig"].matrix_world @ ch["rig"].data.bones["neck_01"].head_local
+    for k, r in enumerate(radii):
+        if flowers:
+            n = C.rudraksha_mala(f"{name}{k}", radius=r, beads=40, bead_r=0.011, color=(0.95, 0.42, 0.02))
+            n.location = (nk.x, nk.y + 0.01, nk.z - 0.07)
+        else:
+            n = C.prim("torus", f"{name}{k}", major_radius=r, minor_radius=0.005,
+                       location=(nk.x, nk.y + 0.005, nk.z - 0.025 - 0.03 * k))
+            n.scale = (1, 0.85, 1); n.data.materials.append(m)
+        bpy.context.view_layer.update(); C.parent_keep(n, ch["rig"], "spine_03"); ch["parts"].append(n)
+
+
+def woman(name, x=0.0, y=0.0, saree=(0.02, 0.2, 0.05), blouse=(0.45, 0.2, 0.0), skin="young_asian_female",
+          hair="long01", tint=(1.0, 0.72, 0.45), tint_strength=0.12, age=0.35):
+    ch = C.human(name, {"gender": 0.0, "age": age, "muscle": 0.45, "weight": 0.42, "proportions": 0.9,
+                        "height": 0.5, "cupsize": 0.5, "race": {"asian": 0.85, "caucasian": 0.1, "african": 0.05}},
+                 skin=skin, hair=hair, brows="eyebrow010", lashes="eyelashes02", tint=tint, tint_strength=tint_strength)
+    ankle = _bone_z(ch, "foot_l")
+    sm = C.mat_silk(name + "_Saree", saree, border_z=[(ankle + 0.02, ankle + 0.09)])
+    C.helper_garment_z(ch, "helper-skirt", "Saree", sm, push=0.01)
+    bm = C.mat_silk(name + "_Blouse", blouse, border_z=None)
+    C.wrap(ch, "Blouse", ["spine_03", "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "spine_02", "neck_01"],
+           bm, zmin=_bone_z(ch, "spine_03") - 0.06, zmax=_bone_z(ch, "neck_01") - 0.02, thresh=0.5, push=0.004)
+    hip = _bone_z(ch, "pelvis"); zs = _bone_z(ch, "clavicle_l"); zc = hip + 0.24
+    def keep(co, g):
+        if g.get("body", 0) < 0.5:
+            return False
+        if sum(g.get(b, 0) for b in ("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "neck_01", "head")) > 0.3:
+            return False
+        if co.z < hip - 0.02 or co.z > zs + 0.06:
+            return False
+        return abs((co.z - zc) - 1.3 * co.x) < 0.075
+    C._copy_region(ch, "Pallu", keep, push=0.014, solidify=0.004, mat_=sm)
+    _necklace(ch, name + "_hara", (0.075, 0.09))
+    gold = C.mat_gold()
+    for side in ("l", "r"):
+        for k in range(3):
+            ring_on_bone(ch, f"lowerarm_{side}", 0.86 + 0.03 * k, 0.034, 0.0035, gold, f"{name}_bangle_{side}{k}")
+    _place(ch, x, y)
+    return ch
+
+
+def man(name, x=0.0, y=0.0, dhoti=(0.9, 0.85, 0.75), skin="young_asian_male", hair="short02", tint=None,
+        tint_strength=0.0, age=0.35, muscle=0.6, weight=0.5, height=0.55, crown=False, garland=False,
+        uttariya=None, brows="eyebrow001", hair_color=(0.012, 0.009, 0.007), subdiv=1):
+    ch = C.human(name, {"gender": 1.0, "age": age, "muscle": muscle, "weight": weight, "proportions": 0.75,
+                        "height": height, "race": {"asian": 0.8, "caucasian": 0.1, "african": 0.1}},
+                 skin=skin, hair=hair, brows=brows, tint=tint, tint_strength=tint_strength, subdiv=subdiv,
+                 hair_color=hair_color)
+    dm = C.mat_silk(name + "_Dhoti", dhoti, border_z=None)
+    C.helper_garment_z(ch, "helper-skirt", "Dhoti", dm, zmin=_bone_z(ch, "calf_l") + 0.02, push=0.011)
+    if uttariya:
+        um = C.mat_silk(name + "_Uttariya", uttariya, border_z=None)
+        hip = _bone_z(ch, "pelvis"); zc = hip + 0.3
+        def keep(co, g):
+            if g.get("body", 0) < 0.5:
+                return False
+            if sum(g.get(b, 0) for b in ("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "neck_01", "head")) > 0.3:
+                return False
+            if co.z < hip + 0.05:
+                return False
+            return abs((co.z - zc) + 1.2 * co.x) < 0.06
+        C._copy_region(ch, "Uttariya", keep, push=0.012, solidify=0.003, mat_=um)
+    if crown:
+        _mukut(ch, name + "_Mukut")
+    _necklace(ch, name + "_mala", (0.12,), flowers=True) if garland else _necklace(ch, name + "_hara", (0.08,))
+    gold = C.mat_gold()
+    for side in ("l", "r"):
+        ring_on_bone(ch, f"upperarm_{side}", 0.3, 0.052, 0.006, gold, f"{name}_armlet_{side}")
+        ring_on_bone(ch, f"lowerarm_{side}", 0.9, 0.037, 0.005, gold, f"{name}_kada_{side}")
+    _place(ch, x, y)
+    return ch
+
+
+def kamadeva(x=0.0, y=0.0):
+    ch = man("Kamadeva", x, y, dhoti=(0.05, 0.38, 0.12), hair="long01", tint=(1.0, 0.78, 0.5), tint_strength=0.2,
+             age=0.28, muscle=0.7, weight=0.45, height=0.62, crown=True, garland=True, uttariya=(0.9, 0.35, 0.5))
+    ch["props"]["bow"] = flower_bow("Kama_Bow")
+    ch["props"]["arrow"] = flower_arrow("Kama_Arrow")
+    return ch
+
+
+def rati(x=0.0, y=0.0):
+    return woman("Rati", x, y, saree=(0.55, 0.08, 0.25), blouse=(0.08, 0.35, 0.12), tint=(1.0, 0.75, 0.55))
+
+
+def sage(x=0.0, y=0.0, name="Bhagiratha"):
+    ch = man(name, x, y, dhoti=(0.85, 0.35, 0.04), skin="old_asian_male", hair="long01", age=0.85, muscle=0.35,
+             weight=0.3, height=0.5, hair_color=(0.55, 0.53, 0.5), brows="eyebrow003")
+    _necklace(ch, name + "_rud", (0.11,), flowers=False, m=C.mat("Rudraksha", (0.28, 0.1, 0.04), 0.55))
+    return ch
+
+
+def deva(i, x=0.0, y=0.0):
+    return man(f"Deva{i}", x, y, dhoti=(0.95, 0.82, 0.4), tint=(1.0, 0.8, 0.45), tint_strength=0.25,
+               hair="short03", crown=True, uttariya=(0.95, 0.5, 0.1), subdiv=0, muscle=0.5 + 0.1 * i)
+
+
+def asura(i, x=0.0, y=0.0):
+    return man(f"Asura{i}", x, y, dhoti=(0.35, 0.02, 0.02), skin="young_african_male", hair="ponytail01",
+               tint=(0.35, 0.3, 0.3), tint_strength=0.35, subdiv=0, muscle=0.9, weight=0.7, height=0.75)
+
+
+# ---------------------------------------------------------------- props
+def flower_bow(name, length=1.3):
+    """Sugarcane bow with a string of humming bees (dark beads); built along +Z, grip at 0.65."""
+    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "3D"
+    sp = cu.splines.new("NURBS"); sp.points.add(4)
+    for i, (x, z) in enumerate([(0.0, 0.0), (0.12, 0.3), (0.16, 0.65), (0.12, 1.0), (0.0, 1.3)]):
+        sp.points[i].co = (x, 0, z * length / 1.3, 1)
+    sp.use_endpoint_u = True; sp.order_u = 4
+    cu.bevel_depth = 0.014; cu.bevel_resolution = 3
+    bow = bpy.data.objects.new(name, cu); bpy.context.scene.collection.objects.link(bow)
+    bow.data.materials.append(C.mat("Sugarcane", (0.18, 0.4, 0.06), 0.45, coat=0.5))
+    st = C.prim("cyl", name + "_string", vertices=6, radius=0.002, depth=length, location=(0, 0, length / 2))
+    st.data.materials.append(C.mat("BeeString", (0.03, 0.025, 0.01), 0.6))
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = bow; bow.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    return C.join([bow, st], name)
+
+
+def flower_arrow(name, length=0.8):
+    sh = C.prim("cyl", name + "_shaft", vertices=8, radius=0.005, depth=length, location=(0, 0, length / 2))
+    sh.data.materials.append(C.mat("ArrowWood", (0.55, 0.42, 0.2), 0.5))
+    tip = C.prim("sphere", name + "_lotus", segments=12, ring_count=8, radius=0.025, location=(0, 0, length))
+    tip.scale = (1, 1, 1.4)
+    tip.data.materials.append(C.mat("LotusPink", (0.95, 0.35, 0.5), 0.4, sss=0.3, emit=(1, 0.4, 0.6), emit_str=0.6))
+    return C.join([sh, tip], name)
+
+
+def thali(name="Thali"):
+    """Gold puja plate with a lit diya and flowers; origin at the plate centre."""
+    gold = C.mat_gold()
+    p = C.prim("cyl", name + "_plate", vertices=32, radius=0.14, depth=0.012); p.data.materials.append(gold)
+    d = C.prim("sphere", name + "_diya", segments=12, ring_count=6, radius=0.03, location=(0, 0, 0.02))
+    d.scale = (1, 1, 0.45); d.data.materials.append(C.mat("Clay", (0.5, 0.2, 0.08), 0.8))
+    fl = C.prim("sphere", name + "_flame", segments=8, ring_count=6, radius=0.009, location=(0, 0, 0.045))
+    fl.scale = (1, 1, 2.0); fl.data.materials.append(C.mat("DiyaFlame", (1, 0.6, 0.2), 0.5, emit=(1, 0.55, 0.15), emit_str=60))
+    fls = []
+    for k in range(10):
+        a = k / 10 * 6.283
+        f = C.prim("sphere", name + f"_fl{k}", segments=8, ring_count=6, radius=0.018,
+                   location=(0.095 * math.cos(a), 0.095 * math.sin(a), 0.016))
+        f.scale = (1, 1, 0.6)
+        f.data.materials.append(C.mat("Marigold", (1.0, 0.45, 0.02), 0.6, sss=0.2) if k % 2 else
+                                C.mat("RosePetal", (0.8, 0.03, 0.1), 0.5, sss=0.2))
+        fls.append(f)
+    return C.join([p, d, fl] + fls, name)
+
+
+def bowl(name="Kapala", r=0.07):
+    b = C.prim("sphere", name, segments=24, ring_count=12, radius=r)
+    b.scale = (1, 1, 0.55)
+    import bmesh
+    m = bmesh.new(); m.from_mesh(b.data)
+    bmesh.ops.delete(m, geom=[v for v in m.verts if v.co.z > 0.0], context="VERTS")
+    m.to_mesh(b.data); m.free()
+    sol = b.modifiers.new("sol", "SOLIDIFY"); sol.thickness = 0.006
+    b.data.materials.append(C.mat_gold())
+    return b

@@ -203,3 +203,70 @@ def retarget_bvh(rig, path, frame_start=1, src_start=0, src_end=None, fps=24, sr
                 pb.location = loc
                 pb.keyframe_insert("location", frame=f)
     return frame_start + n_out
+
+
+# ---------------------------------------------------------------- hand-made poses
+def pose_dirs(rig, dirs, pelvis_world=None, frame=None, keep=False):
+    """Pose bones so each bone's head->tail axis points along a WORLD direction.
+    dirs: {bone: (x, y, z)} applied parent-first. pelvis_world: world position for the pelvis head.
+    keep=True starts from the current pose instead of rest. Keys rotation (and pelvis location) at `frame`."""
+    from mathutils import Matrix, Vector
+    vl = bpy.context.view_layer
+    if not keep:
+        for pb in rig.pose.bones:
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0)
+    vl.update()
+    rinv = rig.matrix_world.inverted()
+    if pelvis_world is not None:
+        pb = rig.pose.bones["pelvis"]
+        m = pb.matrix.copy(); m.translation = rinv @ Vector(pelvis_world)
+        pb.matrix = m; vl.update()
+    for name in _order(rig):
+        if name not in dirs:
+            continue
+        pb = rig.pose.bones[name]
+        want = (rinv.to_3x3() @ Vector(dirs[name])).normalized()
+        cur = (pb.matrix.to_3x3() @ Vector((0, 1, 0))).normalized()
+        q = cur.rotation_difference(want)
+        m = pb.matrix.copy()
+        t = m.translation.copy()
+        m = q.to_matrix().to_4x4() @ m
+        m.translation = t
+        pb.matrix = m
+        vl.update()
+    if frame is not None:
+        for pb in rig.pose.bones:
+            pb.rotation_mode = "QUATERNION"
+            pb.keyframe_insert("rotation_quaternion", frame=frame)
+        rig.pose.bones["pelvis"].keyframe_insert("location", frame=frame)
+
+
+def lotus(rig, x, y, face=(0, -1), frames=(1,), floor=0.0, breath=0.0, overrides=None):
+    """Padmasana: seated cross-legged, hands on knees (jnana mudra). face = world facing.
+    overrides: {bone: dir} in the character's local frame (facing -Y), e.g. a raised blessing hand."""
+    import math
+    from mathutils import Vector, Matrix
+    ang = math.atan2(face[1], face[0]) - math.atan2(-1, 0)
+    R = Matrix.Rotation(ang, 3, "Z")
+    def d(v): return tuple(R @ Vector(v))
+    hip_h = _rest_world(rig, "pelvis").translation.z
+    for i, f in enumerate(frames):
+        b = breath * math.sin(i * 1.3)
+        base = {
+            "thigh_l": (0.78, -0.58, -0.12), "calf_l": (-0.9, -0.28, 0.05), "foot_l": (-0.85, 0.15, 0.3),
+            "thigh_r": (-0.78, -0.58, -0.12), "calf_r": (0.9, -0.3, 0.13), "foot_r": (0.85, 0.15, 0.35),
+            "spine_01": (0, 0.03, 1), "spine_02": (0, 0.01, 1), "spine_03": (0, -0.02 - 0.02 * b, 1),
+            "neck_01": (0, -0.08, 1), "head": (0, -0.05, 1),
+            "clavicle_l": (1, 0.05, -0.08), "clavicle_r": (-1, 0.05, -0.08),
+            "upperarm_l": (0.32, -0.12, -0.94), "upperarm_r": (-0.32, -0.12, -0.94),
+            "lowerarm_l": (0.3, -0.72, -0.62), "lowerarm_r": (-0.3, -0.72, -0.62),
+            "hand_l": (0.15, -0.55, -0.82), "hand_r": (-0.15, -0.55, -0.82),
+        }
+        if overrides:
+            base.update(overrides)
+        pw = (x, y, floor + 0.2 * hip_h / 0.9 + 0.004 * b)
+        pose_dirs(rig, {k: d(v) for k, v in base.items()}, pelvis_world=pw, frame=f)
+
+
+ABHAYA_R = {"upperarm_r": (-0.55, -0.3, -0.78), "lowerarm_r": (-0.08, -0.5, 0.86), "hand_r": (-0.02, -0.2, 1.0)}
