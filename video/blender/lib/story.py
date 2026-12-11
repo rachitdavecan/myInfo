@@ -20,6 +20,7 @@ def reset():
 
 def setup(frames=720, mist=(10, 90), samples=28):
     reset()
+    samples = int(os.environ.get("SAMPLES", samples))
     sc = E.render_setup(samples=8 if PREVIEW else samples, res=(640, 360) if PREVIEW else (1280, 720),
                         frame_end=frames, mist=mist)
     sc.render.motion_blur_position = "START"

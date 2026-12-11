@@ -24,7 +24,7 @@ def bvh(c):
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
 
-sc = E.render_setup(samples=8 if PREVIEW else 28, res=(640, 360) if PREVIEW else (1280, 720),
+sc = E.render_setup(samples=8 if PREVIEW else int(os.environ.get("SAMPLES", 28)), res=(640, 360) if PREVIEW else (1280, 720),
                     frame_end=720, mist=(10, 90))
 sc.render.motion_blur_position = "START"
 E.hdri("snowy_hillside", strength=0.55, rot=0.6)
@@ -160,5 +160,7 @@ E.shot(cam, tgt, *S["G"], (3.5, 0.5, 1.3), (0, 0.5, 1.2), lens=28, fstop=4)
 E.shot(cam, tgt, *S["H"], (2.8, -1.5, 0.8), (0.4, 1.4, 0.6), (2.4, -0.8, 0.7), (0.4, 1.4, 0.55), lens=40, fstop=2.0)
 E.shot(cam, tgt, *S["I"], (-1.6, -0.5, 2.6), (0.2, 1.6, 0.4), (-1.2, 0.0, 2.4), (0.2, 1.6, 0.5), lens=35, fstop=2.8)
 E.shot(cam, tgt, *S["J"], (0.5, -6.5, 1.0), (0, 1.0, 1.4), (0.3, -8.5, 1.6), (0, 2.0, 1.8), lens=30, fstop=4)
+import fx as X
+X.bake_particles()
 bpy.ops.wm.save_as_mainfile(filepath=OUT)
 print("SAVED", OUT)

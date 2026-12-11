@@ -396,7 +396,7 @@ def lightning(name, start, end, frame, dur=3, seed=0, strength=60.0, branches=3)
     bpy.ops.object.light_add(type="POINT", location=Vector(end) + Vector((0, 0, 2)))
     fl = bpy.context.active_object; fl.name = name + "_flash"; fl.data.color = (0.7, 0.8, 1.0)
     fl.data.shadow_soft_size = 1.0
-    for f, e in ((frame - 1, 0), (frame, 4e5), (frame + 1, 1.5e5), (frame + dur, 6e4), (frame + dur + 2, 0)):
+    for f, e in ((frame - 1, 0), (frame, 8e4), (frame + 1, 3e4), (frame + dur, 1.2e4), (frame + dur + 2, 0)):
         fl.data.energy = e; fl.data.keyframe_insert("energy", frame=f)
     return objs
 
