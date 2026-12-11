@@ -40,7 +40,7 @@ thali = K.thali("Thali")
 K.hold(par, thali, "hand_r", loc=(0.0, 0.1, 0.06), rot=(math.pi / 2, 0, 0), grip=0.0)
 ground_thali = K.thali("ThaliGround"); ground_thali.location = (0.05, -0.95, SEAT * 0 + 0.02)
 halo = X.halo(shiva, "Prabha", color=(1.0, 0.72, 0.32), radius=0.55,
-              frames=((1, 0.0), (130, 0.0), (220, 1.2), (470, 1.2), (520, 2.0), (720, 1.6)))
+              frames=((1, 0.0), (130, 0.0), (220, 0.35), (470, 0.35), (520, 0.6), (720, 0.5)))
 
 S = {"A": (1, 120), "B": (121, 228), "C": (229, 336), "D": (337, 456), "E": (457, 576), "F": (577, 720)}
 

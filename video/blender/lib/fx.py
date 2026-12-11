@@ -58,12 +58,21 @@ def emission_mat(name, color, strength, alpha_grad=None):
             e2 = rp.color_ramp.elements.new(0.3); e2.color = (0, 0, 0, 1)
             rp.color_ramp.elements[-1].color = (0, 0, 0, 1)
         else:
+            rp.color_ramp.interpolation = "EASE"
             rp.color_ramp.elements[0].color = (0, 0, 0, 1)
-            rp.color_ramp.elements[1].position = 0.9; rp.color_ramp.elements[1].color = (1, 1, 1, 1)
+            e = rp.color_ramp.elements.new(0.08); e.color = (0.85, 0.85, 0.85, 1)
+            e2 = rp.color_ramp.elements.new(0.2); e2.color = (0.25, 0.25, 0.25, 1)
+            rp.color_ramp.elements[-1].position = 1.0; rp.color_ramp.elements[-1].color = (0.55, 0.55, 0.55, 1)
         l.new(gr.outputs["Fac"], rp.inputs["Fac"])
         tr = n.new("ShaderNodeBsdfTransparent")
         mx = n.new("ShaderNodeMixShader")
-        l.new(rp.outputs["Color"], mx.inputs["Fac"])
+        geo = n.new("ShaderNodeNewGeometry")
+        front = n.new("ShaderNodeMath"); front.operation = "SUBTRACT"; front.inputs[0].default_value = 1.0
+        l.new(geo.outputs["Backfacing"], front.inputs[1])
+        bw = n.new("ShaderNodeRGBToBW"); l.new(rp.outputs["Color"], bw.inputs[0])
+        fac = n.new("ShaderNodeMath"); fac.operation = "MULTIPLY"
+        l.new(bw.outputs[0], fac.inputs[0]); l.new(front.outputs[0], fac.inputs[1])
+        l.new(fac.outputs[0], mx.inputs["Fac"])
         l.new(tr.outputs[0], mx.inputs[1]); l.new(em.outputs[0], mx.inputs[2])
         l.new(mx.outputs[0], out.inputs["Surface"])
     else:
@@ -79,7 +88,7 @@ def halo(ch, name, color=(1.0, 0.7, 0.3), radius=0.42, back=0.16, frames=((1, 3.
     h = rig.matrix_world @ rig.data.bones["head"].head_local
     disc = C.prim("cyl", name, vertices=48, radius=radius, depth=0.001, location=(h.x, h.y + back, h.z + 0.1),
                   rotation=(math.pi / 2, 0, 0))
-    m = emission_mat(name + "_m", color, 3.0, alpha_grad="radial")
+    m = emission_mat(name + "_m", color, 1.0, alpha_grad="radial")
     disc.data.materials.append(m)
     disc.visible_shadow = False
     for attr in ("visible_diffuse", "visible_glossy"):
@@ -159,28 +168,36 @@ def ocean(name="Ocean", size=200, res=12, scale=2.5, frames=(1, 720), wave=1.0, 
 def poison(name, loc, radius=6, frames=((1, 0.0), (100, 1.0)), color=(0.15, 1.0, 0.25), density=0.6):
     """Emissive green volumetric cloud whose density follows `frames` [(f, k)]; scale grows with it."""
     o = C.prim("ico", name, subdivisions=3, radius=radius, location=loc)
-    o.scale = (1.4, 1.4, 0.8)
+    o.scale = (1.8, 1.8, 0.75)
     m = bpy.data.materials.new(name + "_m"); m.use_nodes = True
     n = m.node_tree.nodes; l = m.node_tree.links
     n.remove(n["Principled BSDF"])
     out = n["Material Output"]
     vol = n.new("ShaderNodeVolumePrincipled")
-    vol.inputs["Color"].default_value = (0.05, 0.25, 0.05, 1)
+    vol.inputs["Color"].default_value = (0.03, 0.12, 0.03, 1)
     vol.inputs["Emission Color"].default_value = (*color, 1)
     tc = n.new("ShaderNodeTexCoord")
     nz = n.new("ShaderNodeTexNoise"); nz.noise_dimensions = "4D"
-    nz.inputs["Scale"].default_value = 1.4; nz.inputs["Detail"].default_value = 6; nz.inputs["Roughness"].default_value = 0.6
+    nz.inputs["Scale"].default_value = 0.9; nz.inputs["Detail"].default_value = 8; nz.inputs["Roughness"].default_value = 0.65
+    nz.inputs["Distortion"].default_value = 0.8
     l.new(tc.outputs["Object"], nz.inputs["Vector"])
     gr = n.new("ShaderNodeTexGradient"); gr.gradient_type = "SPHERICAL"
-    l.new(tc.outputs["Object"], gr.inputs["Vector"])
-    mul = n.new("ShaderNodeMath"); mul.operation = "MULTIPLY"
-    l.new(nz.outputs["Fac"], mul.inputs[0]); l.new(gr.outputs["Fac"], mul.inputs[1])
-    rp = n.new("ShaderNodeMapRange"); rp.inputs["From Min"].default_value = 0.08; rp.inputs["From Max"].default_value = 0.4
+    gm = n.new("ShaderNodeMapping")
+    gm.inputs["Location"].default_value = (-1, -1, -1); gm.inputs["Scale"].default_value = (2, 2, 2)
+    l.new(tc.outputs["Generated"], gm.inputs["Vector"]); l.new(gm.outputs["Vector"], gr.inputs["Vector"])
+    # billow: noise pushed down toward the edge of the ellipsoid, then thresholded
+    mul = n.new("ShaderNodeMath"); mul.operation = "MULTIPLY_ADD"
+    mul.inputs[1].default_value = 0.7; mul.inputs[2].default_value = -0.7
+    l.new(gr.outputs["Fac"], mul.inputs[0])
+    add = n.new("ShaderNodeMath"); add.operation = "ADD"
+    l.new(nz.outputs["Fac"], add.inputs[0]); l.new(mul.outputs[0], add.inputs[1])
+    mul = add
+    rp = n.new("ShaderNodeMapRange"); rp.inputs["From Min"].default_value = 0.12; rp.inputs["From Max"].default_value = 0.32
     l.new(mul.outputs[0], rp.inputs["Value"])
     k = n.new("ShaderNodeMath"); k.operation = "MULTIPLY"; k.name = "k"
     l.new(rp.outputs["Result"], k.inputs[0])
     l.new(k.outputs[0], vol.inputs["Density"])
-    em = n.new("ShaderNodeMath"); em.operation = "MULTIPLY"; em.inputs[1].default_value = 2.5
+    em = n.new("ShaderNodeMath"); em.operation = "MULTIPLY"; em.inputs[1].default_value = 0.7
     l.new(k.outputs[0], em.inputs[0]); l.new(em.outputs[0], vol.inputs["Emission Strength"])
     l.new(vol.outputs[0], out.inputs["Volume"])
     _key_socket(k.inputs[1], [(f, v * density) for f, v in frames])
@@ -386,3 +403,13 @@ def bake_particles():
             pc.frame_start = sc.frame_start; pc.frame_end = sc.frame_end
     with bpy.context.temp_override(scene=sc):
         bpy.ops.ptcache.bake_all(bake=True)
+
+
+def skin_glow(ch, name, bones, color, keys, push=0.0025, thresh=0.4):
+    """Emissive shell over the body region weighted to `bones` (e.g. Neelkantha's throat)."""
+    m = C.mat(name + "_m", (0.0, 0.03, 0.2), 0.35, emit=color, emit_str=0.0)
+    def keep(co, g):
+        return sum(g.get(b, 0) for b in bones) > thresh
+    o = C._copy_region(ch, name, keep, push=push, solidify=0.0, mat_=m)
+    _key_socket(m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"], keys)
+    return o

@@ -78,6 +78,7 @@ def light(name, kind="POINT", loc=(0, 0, 0), color=(1, 1, 1), energy=100, size=0
     elif kind == "SUN":
         l.data.angle = size
     l.location = loc; l.rotation_euler = rot
+    l.visible_camera = False
     bpy.context.scene.collection.objects.link(l)
     return l
 

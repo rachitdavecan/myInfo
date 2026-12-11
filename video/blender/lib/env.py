@@ -523,3 +523,27 @@ def snow_cover(m, amount=0.6, threshold=0.55):
     l.new(src, mix.inputs[1]); l.new(sn.outputs[0], mix.inputs[2])
     l.new(mix.outputs[0], out.inputs["Surface"])
     m["snowed"] = True
+
+
+def hdri_mix(name_a, name_b, keys, strength=1.0, rot=0.0):
+    """World that crossfades HDRI a -> b; keys=[(frame, fac 0..1)]. Returns (background, mix node)."""
+    sc = bpy.context.scene
+    w = sc.world; w.use_nodes = True
+    nt = w.node_tree; nt.nodes.clear()
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, 0, rot)
+    nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
+    envs = []
+    for nm in (name_a, name_b):
+        e = nt.nodes.new("ShaderNodeTexEnvironment")
+        e.image = bpy.data.images.load(os.path.join(PH, nm + ".hdr"), check_existing=True)
+        nt.links.new(mp.outputs["Vector"], e.inputs["Vector"]); envs.append(e)
+    mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"
+    nt.links.new(envs[0].outputs["Color"], mx.inputs[6]); nt.links.new(envs[1].outputs["Color"], mx.inputs[7])
+    bg = nt.nodes.new("ShaderNodeBackground"); bg.inputs["Strength"].default_value = strength
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    nt.links.new(mx.outputs[2], bg.inputs["Color"]); nt.links.new(bg.outputs[0], out.inputs["Surface"])
+    for f, v in keys:
+        mx.inputs[0].default_value = v; mx.inputs[0].keyframe_insert("default_value", frame=f)
+    w["bg"] = bg.name
+    return bg, mx
