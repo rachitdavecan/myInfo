@@ -265,7 +265,7 @@ def lotus(rig, x, y, face=(0, -1), frames=(1,), floor=0.0, breath=0.0, overrides
         }
         if overrides:
             base.update(overrides)
-        pw = (x, y, floor + 0.2 * hip_h / 0.9 + 0.004 * b)
+        pw = (x, y, floor + 0.2 * hip_h / 0.9 - 0.065 + 0.004 * b)
         pose_dirs(rig, {k: d(v) for k, v in base.items()}, pelvis_world=pw, frame=f)
 
 

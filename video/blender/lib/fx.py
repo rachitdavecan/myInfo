@@ -86,8 +86,9 @@ def halo(ch, name, color=(1.0, 0.7, 0.3), radius=0.42, back=0.16, frames=((1, 3.
     """Prabhamandala: glowing disc + ring behind the head, parented to the head bone."""
     rig = ch["rig"]
     h = rig.matrix_world @ rig.data.bones["head"].head_local
-    disc = C.prim("cyl", name, vertices=48, radius=radius, depth=0.001, location=(h.x, h.y + back, h.z + 0.1),
-                  rotation=(math.pi / 2, 0, 0))
+    bpy.ops.mesh.primitive_circle_add(vertices=64, radius=radius, fill_type="NGON",
+                                      location=(h.x, h.y + back, h.z + 0.1), rotation=(math.pi / 2, 0, 0))
+    disc = bpy.context.active_object; disc.name = name
     m = emission_mat(name + "_m", color, 1.0, alpha_grad="radial")
     disc.data.materials.append(m)
     disc.visible_shadow = False
@@ -363,7 +364,7 @@ def beam(name, start, end, frames, color=(1.0, 0.35, 0.05), radius=0.05, strengt
     l = bpy.data.objects.new(name + "_l", bpy.data.lights.new(name + "_l", "POINT")); _link(l)
     l.location = a.lerp(b, 0.5); l.data.color = color; l.data.shadow_soft_size = 0.4
     for f, s in frames:
-        l.data.energy = 3000 * s; l.data.keyframe_insert("energy", frame=f)
+        l.data.energy = 700 * s; l.data.keyframe_insert("energy", frame=f)
     return o
 
 
