@@ -208,7 +208,8 @@ def poison(name, loc, radius=6, frames=((1, 0.0), (100, 1.0)), color=(0.15, 1.0,
 
 
 # ---------------------------------------------------------------- Ganga
-def water_mat(name, flow=0.0, frames=(1, 720), emit=0.6):
+def water_mat(name, flow=0.0, frames=(1, 720), emit=0.6, stretch=(2.5, 2.5, 0.6), alpha_streaks=False,
+              coords="Object"):
     m = bpy.data.materials.new(name); m.use_nodes = True
     n = m.node_tree.nodes; l = m.node_tree.links
     p = n["Principled BSDF"]
@@ -217,8 +218,8 @@ def water_mat(name, flow=0.0, frames=(1, 720), emit=0.6):
     p.inputs["Transmission Weight"].default_value = 0.6
     p.inputs["Emission Color"].default_value = (0.75, 0.88, 1.0, 1)
     tc = n.new("ShaderNodeTexCoord"); mp = n.new("ShaderNodeMapping")
-    l.new(tc.outputs["Object"], mp.inputs["Vector"])
-    mp.inputs["Scale"].default_value = (2.5, 2.5, 0.6)
+    l.new(tc.outputs[coords], mp.inputs["Vector"])
+    mp.inputs["Scale"].default_value = stretch
     nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3.0; nz.inputs["Detail"].default_value = 8
     l.new(mp.outputs["Vector"], nz.inputs["Vector"])
     rp = n.new("ShaderNodeMapRange"); rp.inputs["From Min"].default_value = 0.45; rp.inputs["From Max"].default_value = 0.75
@@ -227,10 +228,17 @@ def water_mat(name, flow=0.0, frames=(1, 720), emit=0.6):
     l.new(rp.outputs["Result"], p.inputs["Emission Strength"])
     bump = n.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.4
     l.new(nz.outputs["Fac"], bump.inputs["Height"]); l.new(bump.outputs[0], p.inputs["Normal"])
+    if alpha_streaks:
+        ar = n.new("ShaderNodeMapRange"); ar.inputs["From Min"].default_value = 0.3; ar.inputs["From Max"].default_value = 0.6
+        ar.inputs["To Min"].default_value = 0.25
+        l.new(nz.outputs["Fac"], ar.inputs["Value"]); l.new(ar.outputs["Result"], p.inputs["Alpha"])
     loc = mp.inputs["Location"]
+    ax = 0 if coords == "UV" else 2
     for f, z in ((frames[0], 0.0), (frames[1], flow * (frames[1] - frames[0]) / 24)):
-        loc.default_value = (0, 0, z); loc.keyframe_insert("default_value", frame=f)
+        v = [0, 0, 0]; v[ax] = z
+        loc.default_value = v; loc.keyframe_insert("default_value", frame=f)
     _linear(m.node_tree)
+    m["bsdf"] = p.name
     return m
 
 
@@ -240,22 +248,79 @@ def ganga_fall(name, top, bottom, radius=0.9, frames=(1, 200), end_radius=0.35):
     sp = cu.splines.new("BEZIER"); sp.bezier_points.add(2)
     a, b = Vector(top), Vector(bottom)
     mid = a.lerp(b, 0.55) + Vector((1.5, 0, 0))
-    for p, co in zip(sp.bezier_points, (a, mid, b)):
+    sp.bezier_points.add(1)
+    inside = b + (b - mid).normalized() * 0.25
+    for p, co in zip(sp.bezier_points, (a, mid, b, inside)):
         p.co = co; p.handle_left_type = p.handle_right_type = "AUTO"
-    sp.bezier_points[0].radius = radius / end_radius; sp.bezier_points[1].radius = 1.4; sp.bezier_points[2].radius = 1.0
+    r = sp.bezier_points
+    r[0].radius = radius / end_radius; r[1].radius = 1.6; r[2].radius = 1.0; r[3].radius = 0.2
     cu.bevel_depth = end_radius; cu.bevel_resolution = 6; cu.resolution_u = 32
-    cu.use_fill_caps = True
+    cu.use_fill_caps = False
     o = _link(bpy.data.objects.new(name, cu))
-    o.data.materials.append(water_mat(name + "_m", flow=-3.0, frames=(1, 720), emit=1.2))
+    o.data.materials.append(water_mat(name + "_m", flow=-6.0, frames=(1, 720), emit=0.35,
+                                      stretch=(1.2, 1.2, 0.08), alpha_streaks=True))
     cu.bevel_factor_end = 0.0; cu.keyframe_insert("bevel_factor_end", frame=frames[0])
     cu.bevel_factor_end = 1.0; cu.keyframe_insert("bevel_factor_end", frame=frames[1])
-    disp = o.modifiers.new("ripple", "DISPLACE")
-    tx = bpy.data.textures.new(name + "_tx", "CLOUDS"); tx.noise_scale = 0.4
-    disp.texture = tx; disp.strength = 0.12
     return o
 
 
-def river(name, pts, width=3.0, frames=(1, 720)):
+def river(name, pts, width=3.0, frames=(1, 720), reveal=None, ground=None):
+    """Flat water ribbon through `pts` (follows `ground(x, y)` heights if given).
+    reveal=[(frame, 0..1)] grows the river along its length."""
+    from mathutils.geometry import interpolate_bezier
+    P = [Vector(p) for p in pts]
+    dense = []
+    for i in range(len(P) - 1):
+        a, b = P[i], P[i + 1]
+        t0 = (P[i + 1] - P[i - 1]) * 0.25 if i > 0 else (b - a) * 0.3
+        t1 = (P[i + 2] - P[i]) * 0.25 if i + 2 < len(P) else (b - a) * 0.3
+        seg = interpolate_bezier(a, a + t0, b - t1, b, 16)
+        dense.extend(seg[:-1] if i < len(P) - 2 else seg)
+    verts, faces, uvs = [], [], []
+    L = [0.0]
+    for i in range(1, len(dense)):
+        L.append(L[-1] + (dense[i] - dense[i - 1]).length)
+    for i, c in enumerate(dense):
+        d = (dense[min(i + 1, len(dense) - 1)] - dense[max(i - 1, 0)]); d.z = 0; d.normalize()
+        side = Vector((-d.y, d.x, 0)) * (width / 2) * (0.35 if i == 0 else 1.0)
+        for sgn in (-1, 1):
+            q = c + side * sgn
+            if ground and i > 2:
+                q.z = ground(q.x, q.y) + 0.05
+            verts.append(q)
+    for i in range(len(dense) - 1):
+        faces.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    uv = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            vi = me.loops[li].vertex_index
+            uv.data[li].uv = (L[vi // 2] / L[-1], vi % 2)
+    o = _link(bpy.data.objects.new(name, me))
+    for poly in me.polygons:
+        poly.use_smooth = True
+    m = water_mat(name + "_m", flow=-0.25, frames=frames, emit=0.05, stretch=(60, 4, 4), coords="UV")
+    bs = m.node_tree.nodes[m["bsdf"]]
+    bs.inputs["Base Color"].default_value = (0.05, 0.16, 0.2, 1)
+    bs.inputs["Roughness"].default_value = 0.18
+    bs.inputs["Transmission Weight"].default_value = 0.0
+    o.data.materials.append(m)
+    if reveal:
+        nt = m.node_tree; n = nt.nodes; l = nt.links
+        tcu = n.new("ShaderNodeTexCoord"); sep = n.new("ShaderNodeSeparateXYZ")
+        l.new(tcu.outputs["UV"], sep.inputs[0])
+        cmp_ = n.new("ShaderNodeMath"); cmp_.operation = "LESS_THAN"
+        l.new(sep.outputs["X"], cmp_.inputs[0])
+        _key_socket(cmp_.inputs[1], reveal)
+        out = [x for x in n if x.type == "OUTPUT_MATERIAL"][0]
+        bs = n[m["bsdf"]]
+        tr = n.new("ShaderNodeBsdfTransparent"); mx = n.new("ShaderNodeMixShader")
+        l.new(cmp_.outputs[0], mx.inputs["Fac"]); l.new(tr.outputs[0], mx.inputs[1]); l.new(bs.outputs[0], mx.inputs[2])
+        l.new(mx.outputs[0], out.inputs["Surface"])
+    return o
+
+
+def river_curve(name, pts, width=3.0, frames=(1, 720)):
     cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "3D"
     sp = cu.splines.new("BEZIER"); sp.bezier_points.add(len(pts) - 1)
     for p, co in zip(sp.bezier_points, pts):
