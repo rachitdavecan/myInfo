@@ -21,7 +21,7 @@ for s in S['shots']: print(s['id'], s['end']-s['start'])" | while read -r id dur
     d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$src")
     f=$(python3 -c "print($dur/$d)")
     # interpolate to 2x+ frames, stretch to the slot length, output exactly dur*24 frames at 1920x1080
-    ffmpeg -y -loglevel error -i "$src" -an -vf "scale=1920:1080:flags=lanczos,setsar=1,minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,setpts=$f*PTS,fps=24" \
+    ffmpeg -nostdin -y -loglevel error -i "$src" -an -vf "scale=1920:1080:flags=lanczos,setsar=1,minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,setpts=$f*PTS,fps=24" \
       -frames:v $((dur * 24)) -c:v libx264 -preset medium -crf 15 -pix_fmt yuv420p "$dst"
     echo "slowed $id x$f"
   fi
