@@ -3,7 +3,8 @@
 Each splice is (take, src_in, src_out). Consecutive pieces are joined with a short equal-power
 crossfade placed in a gap between sung words; the in/out points of each pair were chosen from
 beat-tracked positions (all takes are 103.4 BPM in E) so the groove continues across the cut.
-Usage: python build_best_mix.py OUT.wav
+Usage: python build_best_mix.py OUT.wav [--short]
+--short: Instagram edit under 3 minutes (chorus once, straight into the outro).
 """
 import subprocess, sys
 import numpy as np
@@ -20,6 +21,10 @@ PIECES = [
     (2, 105.540, 152.200, 0.30),  # "Five sacred letters ... Every breath", music break, Om Namah Shivaya / Har Har Mahadev, chorus
     (3, 144.600, 190.030, 0.00),  # chorus again + outro to the end
 ]
+
+if "--short" in sys.argv:
+    # cut in the stop before take 3's outro; 152.137 and 172.408 are matching beats
+    PIECES = PIECES[:5] + [(2, 105.540, 152.200, 0.25), (3, 172.471, 190.030, 0.00)]
 
 def load(take):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", SONG.format(take), "-ac", "2", "-ar", str(SR),

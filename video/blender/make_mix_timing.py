@@ -26,6 +26,10 @@ PLAN = [  # (piece, section, line, start in source take, end in source take)
     ("p7", "outro", 0, 173.1, 178.1), ("p7", "outro", 1, 178.1, 184.5), ("p7", "intro", 0, 186.0, 189.6),
 ]
 dur = 198.6
+if "--short" in sys.argv:  # Instagram edit: take 3 joins at its outro (see build_best_mix.py --short)
+    OFF["p7"] = 153.173 - 172.471
+    PLAN = [x for x in PLAN if not (x[0] == "p7" and x[1] == "chorus")]
+    dur = 170.7
 lines = [{"text": L[s][i][0], "script": L[s][i][1], "meaning": L[s][i][2],
           "start": round(a + OFF[p], 3), "end": round(b + OFF[p], 3), "section": s} for p, s, i, a, b in PLAN]
 for x, y in zip(lines, lines[1:]):
@@ -34,5 +38,5 @@ here = os.path.dirname(os.path.abspath(__file__))
 T = json.load(open(os.path.join(here, "take3_timing.json")))
 T.update(duration=dur, frames=int(round(dur * 24)), lines=lines,
          sections=[{"name": "mix", "pal": "verse", "start": 0.0, "end": dur}])
-json.dump(T, open(os.path.join(here, "mix_timing.json"), "w"), ensure_ascii=False)
+json.dump(T, open(os.path.join(here, "mix_short_timing.json" if "--short" in sys.argv else "mix_timing.json"), "w"), ensure_ascii=False)
 print(len(lines), "lines, last ends", lines[-1]["end"])
