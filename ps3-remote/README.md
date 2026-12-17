@@ -33,12 +33,19 @@ Easiest: plug any **USB keyboard** into the PS3 (arrows + Enter move the menu).
 After that, just open the app; it reconnects to the PS3 by itself
 (or tap **Connect to PS3**).
 
-## Controls
+## Controls (controller layout, landscape)
 
-- ▲ ▼ ◀ ▶ = arrow keys
-- ✕ OK = Enter, ◯ Back = Esc
-- **Mouse** tab: touchpad (drag, tap to click, 2-finger scroll)
-- **Type** tab: type text and send it
+- D-pad / left stick = arrow keys
+- ✕ = Enter, ◯ = Esc (back), △ = F1, □ = F2
+- L1/R1 = Page Up/Down, L2/R2 = Home/End, SELECT = Tab, START = Space
+- Right stick = mouse pointer (tap = click)
+- **Mouse** tab: touchpad. **Type** tab: type text and send it.
+
+## Can't find the phone on the PS3?
+
+- The PS3 lists the phone by its **Bluetooth name** (e.g. "Galaxy A15"), not the app name.
+- Open the app and wait for **Ready** in the top bar *before* tapping **Visible** and scanning on the PS3.
+- Or put the PS3 on *Register New Device* and tap **Find PS3** in the app to pair from the phone.
 
 ## Build from source
 

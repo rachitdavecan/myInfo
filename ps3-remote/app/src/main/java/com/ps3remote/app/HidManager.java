@@ -95,6 +95,13 @@ public class HidManager {
 
     public boolean isConnected() { return host != null; }
 
+    public boolean isRegistered() { return registered; }
+
+    /** The name the PS3 will show in its scan list. */
+    public String phoneName() {
+        try { return adapter == null ? "?" : adapter.getName(); } catch (Exception e) { return "?"; }
+    }
+
     public void start() {
         if (adapter == null) { status("This phone has no Bluetooth", false); return; }
         if (!adapter.isEnabled()) { status("Turn Bluetooth on", false); return; }
@@ -110,6 +117,11 @@ public class HidManager {
                 status("Bluetooth service stopped", false);
             }
         }, BluetoothProfile.HID_DEVICE);
+        // Some phones silently refuse Bluetooth keyboard mode – tell the user instead of hanging.
+        main.postDelayed(() -> {
+            if (!registered) status("Keyboard mode did not start. Turn Bluetooth off and on, close other "
+                    + "Bluetooth keyboard/mouse apps, then reopen this app.", false);
+        }, 8000);
     }
 
     private void register() {
@@ -137,14 +149,33 @@ public class HidManager {
     public void connect(BluetoothDevice device) {
         if (hid == null || !registered) { status("Remote not ready yet", false); return; }
         status("Connecting to " + nameOf(device) + "…", false);
-        hid.connect(device);
+        if (!hid.connect(device)) status("Could not connect to " + nameOf(device)
+                + ". Pair from the PS3 menu first (see Help).", false);
+    }
+
+    /** Pair (if needed) then connect – used by the phone-side "Find PS3" scan. */
+    public void pairAndConnect(BluetoothDevice device) {
+        if (device.getBondState() == BluetoothDevice.BOND_BONDED) { connect(device); return; }
+        status("Pairing with " + nameOf(device) + "… accept the request on both screens", false);
+        pendingPair = device;
+        device.createBond();
+    }
+
+    private BluetoothDevice pendingPair;
+
+    /** Called by MainActivity when a bond finishes. */
+    public void onBonded(BluetoothDevice device) {
+        if (pendingPair != null && pendingPair.equals(device)) {
+            pendingPair = null;
+            connect(device);
+        }
     }
 
     private final BluetoothHidDevice.Callback callback = new BluetoothHidDevice.Callback() {
         @Override public void onAppStatusChanged(BluetoothDevice pluggedDevice, boolean reg) {
             registered = reg;
             if (!reg) { host = null; status("Remote stopped", false); return; }
-            status("Ready. Pair from the PS3, or tap “Connect to PS3”.", false);
+            status("Ready. On the PS3 your phone shows as “" + phoneName() + "”.", false);
             // auto-reconnect to the last PS3 we used
             String last = prefs.getString("last_host", null);
             if (pluggedDevice != null) {
