@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#111827" android:padding="10dp">
+
+    <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="10dp" android:background="#1F2937" android:textColor="#FFFFFF" android:textSize="15sp"
+        android:text="Starting…" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/btnVisible" style="?android:attr/buttonBarButtonStyle" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#4FC3F7"
+            android:text="Make visible to PS3" />
+        <Button android:id="@+id/btnConnect" style="?android:attr/buttonBarButtonStyle" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#4FC3F7"
+            android:text="Connect to PS3" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/tabPad" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Pad" />
+        <Button android:id="@+id/tabMouse" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Mouse" />
+        <Button android:id="@+id/tabType" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Type" />
+        <Button android:id="@+id/tabHelp" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Help" />
+    </LinearLayout>
+
+    <!-- PAD -->
+    <ScrollView android:id="@+id/panelPad" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="8dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:layout_width="0dp" android:layout_height="72dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="15sp" android:textAllCaps="false" android:tag="key:0x29" android:text="◯  Back\n(Esc)" />
+        <Button android:layout_width="0dp" android:layout_height="80dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="28sp" android:textAllCaps="false" android:tag="key:0x52" android:text="▲" />
+        <Button android:layout_width="0dp" android:layout_height="72dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="18sp" android:textAllCaps="false" android:tag="key:0x2B" android:text="Tab" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:layout_width="0dp" android:layout_height="80dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="28sp" android:textAllCaps="false" android:tag="key:0x50" android:text="◀" />
+        <Button android:layout_width="0dp" android:layout_height="80dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="16sp" android:textAllCaps="false" android:tag="key:0x28" android:text="✕  OK\n(Enter)" />
+        <Button android:layout_width="0dp" android:layout_height="80dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="28sp" android:textAllCaps="false" android:tag="key:0x4F" android:text="▶" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:layout_width="0dp" android:layout_height="72dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="18sp" android:textAllCaps="false" android:tag="key:0x2A" android:text="⌫" />
+        <Button android:layout_width="0dp" android:layout_height="80dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="28sp" android:textAllCaps="false" android:tag="key:0x51" android:text="▼" />
+        <Button android:layout_width="0dp" android:layout_height="72dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="18sp" android:textAllCaps="false" android:tag="key:0x2C" android:text="Space" />
+    </LinearLayout>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:textColor="#90A4AE" android:text="Extra keys (try them in games/apps):" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="14sp" android:textAllCaps="false" android:tag="key:0x4B" android:text="PgUp" />
+        <Button android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="14sp" android:textAllCaps="false" android:tag="key:0x4E" android:text="PgDn" />
+        <Button android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="14sp" android:textAllCaps="false" android:tag="key:0x4A" android:text="Home" />
+        <Button android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="14sp" android:textAllCaps="false" android:tag="key:0x4D" android:text="End" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x3a" android:text="F1" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x3b" android:text="F2" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x3c" android:text="F3" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x3d" android:text="F4" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x3e" android:text="F5" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x3f" android:text="F6" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x40" android:text="F7" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x41" android:text="F8" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x42" android:text="F9" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x43" android:text="F10" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x44" android:text="F11" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x45" android:text="F12" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0xE1" android:text="Shift" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0xE0" android:text="Ctrl" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0xE2" android:text="Alt" />
+        <Button android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textAllCaps="false" android:tag="key:0x4C" android:text="Del" />
+    </LinearLayout>
+    </LinearLayout>
+    </ScrollView>
+
+    <!-- MOUSE -->
+    <LinearLayout android:id="@+id/panelMouse" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:visibility="gone">
+        <com.ps3remote.app.TouchpadView android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:layout_margin="4dp" android:background="#1F2937" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <Button android:layout_width="0dp" android:layout_height="64dp" android:layout_weight="1" android:layout_margin="4dp"
+                android:background="@drawable/btn_bg" android:textColor="#FFFFFF" android:tag="mouse:1" android:text="Left click" />
+            <Button android:layout_width="0dp" android:layout_height="64dp" android:layout_weight="1" android:layout_margin="4dp"
+                android:background="@drawable/btn_bg" android:textColor="#FFFFFF" android:tag="mouse:2" android:text="Right click" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- TYPE -->
+    <LinearLayout android:id="@+id/panelType" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:visibility="gone" android:paddingTop="8dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#90A4AE"
+            android:text="Type here, then press Send. Good for YouTube/Netflix search, PSN login, the web browser." />
+        <EditText android:id="@+id/typeBox" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="56dp" android:textColor="#FFFFFF" android:textColorHint="#607D8B" android:hint="Text to send"
+            android:inputType="text" android:imeOptions="actionSend" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <Button android:id="@+id/btnSend" android:layout_width="0dp" android:layout_height="64dp" android:layout_weight="2"
+                android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF" android:text="Send text" />
+        <Button android:layout_width="0dp" android:layout_height="64dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="18sp" android:textAllCaps="false" android:tag="key:0x2A" android:text="⌫" />
+        <Button android:layout_width="0dp" android:layout_height="64dp" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/btn_bg" android:textColor="#FFFFFF"
+            android:textSize="16sp" android:textAllCaps="false" android:tag="key:0x28" android:text="Enter" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- HELP -->
+    <ScrollView android:id="@+id/panelHelp" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:visibility="gone">
+        <TextView android:id="@+id/helpText" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:padding="8dp" android:textColor="#E5E7EB" android:textSize="15sp" android:lineSpacingExtra="4dp" />
+    </ScrollView>
+</LinearLayout>
